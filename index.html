@@ -162,6 +162,7 @@ h1,h2,h3,p{margin:0}
   .sum .num{font-size:32px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+ .finance-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.finance-kpis>div{border:1px solid #d5e0dc;border-radius:12px;padding:12px;display:grid;gap:4px;background:#fff;color:#10302a}.finance-kpis strong{font-size:24px;font-variant-numeric:tabular-nums}.finance-kpis span{font-size:13px;color:#51665e}.finance-kpis .deficit strong,.finance-warning,.expense-amount{color:#a12727}.finance-warning{background:#fff1f1;padding:8px;border-radius:8px;font-weight:700}.expense-grid{display:grid;gap:10px;margin:10px 0}.expense-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:10px 0}.expense-line>div:first-child{flex:1;min-width:145px}.expense-line .btns{margin:0}.expense-line strong{font-size:18px}.finance-budget{padding:10px 0}.finance-category{margin:8px 0}.finance-category .mini{margin-top:5px}.finance-kpis .deficit{border-color:#e4b7b7}@media(max-width:500px){.finance-kpis strong{font-size:20px}.expense-line .btns{width:100%}}
 </style>
 
 <div id="app" class="wrap" hidden>
@@ -170,7 +171,7 @@ h1,h2,h3,p{margin:0}
     <div class="tools">
       <span class="sync" id="sync"><i></i><span>جارٍ التحميل</span></span>
       
-      <button class="btn pri" data-act="add">إضافة طالب</button><button class="btn" data-act="other-add">إضافة إيراد آخر</button>
+      <button class="btn pri" data-act="add">إضافة طالب</button><button class="btn" data-act="other-add">إضافة إيراد آخر</button><button class="btn danger" data-act="expense-add">تسجيل مصروف</button>
       <button class="btn" data-act="settings">الإعدادات</button><button class="btn" id="logout">خروج</button>
     </div>
   </header>
@@ -201,16 +202,17 @@ const hij=iso=>iso?strip(fH.format(toDate(iso)))+' هـ':'';
 const gre=iso=>iso?strip(fG.format(toDate(iso)))+' م':'';
 const daysBetween=(a,b)=>Math.round((toDate(b)-toDate(a))/864e5);
 
-function defaults(){return{v:4,seq:0,sample:false,students:[],otherIncome:[],monthSettings:{},settings:{teacher:'',fee:150}}}
+function defaults(){return{v:5,seq:0,sample:false,students:[],otherIncome:[],expenses:[],monthSettings:{},settings:{teacher:'',fee:150}}}
 function normalize(d){
  const b=defaults();if(!d||typeof d!=='object')return b;
  const old=d.settings||{},legacyFee=Number.isFinite(+old.fee)?Math.max(0,+old.fee):150;
  const fallback=validMonth(old.start)?old.start:isoToday().slice(0,7);
  const cleanMonth=p=>validMonth(p.month)?p.month:validMonth(String(p.date||'').slice(0,7))?String(p.date).slice(0,7):fallback;
  const income=Array.isArray(d.otherIncome)?d.otherIncome.filter(p=>p&&Number.isFinite(+p.amt)&&+p.amt>0).map(p=>({id:String(p.id||uid()),title:String(p.title||''),amt:+p.amt,date:String(p.date||''),month:cleanMonth(p),note:String(p.note||'')})):[];
+ const expenses=Array.isArray(d.expenses)?d.expenses.filter(p=>p&&Number.isFinite(+p.amt)&&+p.amt>0).map(p=>({id:String(p.id||uid()),title:String(p.title||''),category:String(p.category||'أخرى'),amt:+p.amt,date:String(p.date||''),month:cleanMonth(p),recipient:String(p.recipient||''),method:String(p.method||''),reference:String(p.reference||''),note:String(p.note||'')})):[];
  const raw=Array.isArray(d.students)?d.students:[];
- const months=[...new Set([isoToday().slice(0,7),...income.map(p=>p.month),...raw.flatMap(x=>(Array.isArray(x.payments)?x.payments:[]).filter(Boolean).map(cleanMonth))])];
- const ms={};for(const [k,v] of Object.entries(d.monthSettings||{})){if(validMonth(k)&&v&&Number.isFinite(+v.fee))ms[k]={fee:Math.max(0,+v.fee)}}
+ const months=[...new Set([isoToday().slice(0,7),...income.map(p=>p.month),...expenses.map(p=>p.month),...raw.filter(Boolean).flatMap(x=>(Array.isArray(x.payments)?x.payments:[]).filter(Boolean).map(cleanMonth))])];
+ const ms={};for(const [k,v] of Object.entries(d.monthSettings||{})){if(validMonth(k)&&v&&Number.isFinite(+v.fee))ms[k]={fee:Math.max(0,+v.fee),budget:v.budget!=null&&v.budget!==''&&Number.isFinite(+v.budget)&&+v.budget>=0?+v.budget:null}}
  const students=[];
  for(const x of raw){
   if(!x||typeof x!=='object')continue;
@@ -222,7 +224,7 @@ function normalize(d){
    students.push({id:validMonth(x.month)&&x.month===m&&/^[a-zA-Z0-9_-]+$/.test(String(x.id||''))?String(x.id):uid(),month:m,name:String(x.name||''),note:String(x.note||''),fee,exempt:!!x.exempt,payments:ps.filter(p=>p.month===m),demo:!!x.demo||!!d.sample&&/^طالب تجريبي/.test(String(x.name||''))});
   }
  }
- return{v:4,seq:+d.seq||0,sample:students.some(x=>x.demo),students,otherIncome:income,monthSettings:ms,settings:{teacher:String(old.teacher||''),fee:legacyFee}};
+ return{v:5,seq:+d.seq||0,sample:students.some(x=>x.demo),students,otherIncome:income,expenses,monthSettings:ms,settings:{teacher:String(old.teacher||''),fee:legacyFee}};
 }
 let S=defaults(), ui={q:'',f:'all',month:isoToday().slice(0,7)};
 
@@ -265,13 +267,21 @@ function payMonth(p){return validMonth(p.month)?p.month:validMonth(String(p.date
 function monthFee(m=ui.month){return S.monthSettings[m]?.fee??S.settings.fee}
 function ensureMonth(m=ui.month){if(!S.monthSettings[m])S.monthSettings[m]={fee:monthFee(m)}}
 function monthStudents(m=ui.month){return S.students.filter(s=>s.month===m)}
-function monthsList(){return [...new Set([ui.month,...Object.keys(S.monthSettings),...S.students.map(s=>s.month),...S.otherIncome.map(payMonth)])].filter(validMonth).sort()}
+function monthsList(){return [...new Set([ui.month,...Object.keys(S.monthSettings),...S.students.map(s=>s.month),...S.otherIncome.map(payMonth),...S.expenses.map(payMonth)])].filter(validMonth).sort()}
 function calc(s,m=ui.month){
  const ex=!!s.exempt,fee=ex?0:Math.max(0,(s.fee==null?monthFee(m):+s.fee)||0),ps=s.payments.filter(p=>payMonth(p)===m),paid=ps.reduce((a,p)=>a+(+p.amt||0),0),rem=Math.max(0,fee-paid);
  const st=ex?'exempt':rem===0?'done':paid>0?'part':'none',last=ps.map(p=>p.date).filter(Boolean).sort().slice(-1)[0]||'';
  return {ex,paid,fee,total:fee,rem,st,last,pct:fee?Math.min(100,Math.round(paid/fee*100)):0,month:m};
 }
-function monthTotals(m){const all=monthStudents(m).map(s=>({s,c:calc(s,m)}));const extra=S.otherIncome.filter(p=>payMonth(p)===m);return{all,extra,fee:all.reduce((a,x)=>a+x.c.paid,0),expected:all.reduce((a,x)=>a+x.c.total,0),remaining:all.reduce((a,x)=>a+x.c.rem,0),other:extra.reduce((a,p)=>a+(+p.amt||0),0)}}
+const EXP_CATEGORIES=['أنشطة ورحلات','جوائز وتحفيز','ضيافة وإعاشة','مستلزمات تعليمية','نقل ومواصلات','صيانة وتجهيزات','أخرى'];
+const EXP_METHODS=['نقدًا','تحويل بنكي','بطاقة','أخرى'];
+const money=v=>Math.round((v+Math.sign(v)*Number.EPSILON)*100)/100;
+function monthTotals(m){
+ const all=monthStudents(m).map(s=>({s,c:calc(s,m)})),extra=S.otherIncome.filter(p=>payMonth(p)===m),expenses=S.expenses.filter(p=>payMonth(p)===m);
+ const fee=money(all.reduce((a,x)=>a+x.c.paid,0)),other=money(extra.reduce((a,p)=>a+(+p.amt||0),0)),spent=money(expenses.reduce((a,p)=>a+(+p.amt||0),0)),income=money(fee+other);
+ const categories=new Map();expenses.forEach(p=>categories.set(p.category,money((categories.get(p.category)||0)+p.amt)));
+ return{all,extra,expenses,fee,other,income,spent,balance:money(income-spent),expected:money(all.reduce((a,x)=>a+x.c.total,0)),remaining:money(all.reduce((a,x)=>a+x.c.rem,0)),categories:[...categories].sort((a,b)=>b[1]-a[1]),budget:S.monthSettings[m]?.budget??null};
+}
 function copyRoster(source,target){if(source===target||monthStudents(target).length)return 0;const rows=monthStudents(source).filter(s=>!s.demo);if(!rows.length)return 0;ensureMonth(target);S.students.push(...rows.map(s=>({id:uid(),month:target,name:s.name,note:s.note,fee:s.fee,exempt:s.exempt,payments:[],demo:false})));return rows.length;}
 
 function toast(msg){const t=$('#toast');t.firstElementChild.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2200)}
@@ -289,17 +299,25 @@ function render(){
  all.forEach(x=>{cnt[x.c.st]++});
  const pct=T.expected?Math.min(100,Math.round((T.expected-T.remaining)/T.expected*100)):0;
  const months=monthsList();
- $('#summary').innerHTML=`<div class="field"><label for="active-month">الشهر المحاسبي (ميلادي)</label><input id="active-month" type="month" value="${esc(m)}" required><small>لكل شهر قائمة طلاب ورسوم وإيرادات مستقلة. يمكنك اختيار أي شهر دون فترة ثابتة.</small></div>
- <div class="sum"><div class="big"><span class="lab">إجمالي دخل ${esc(monthLabel(m))}</span><div class="num">${n(T.fee+T.other)} <small>${cur}</small></div>
+ $('#summary').innerHTML=`<div class="field"><label for="active-month">الشهر المحاسبي (ميلادي)</label><input id="active-month" type="month" value="${esc(m)}" required><small>لكل شهر قائمة طلاب ورسوم وإيرادات ومصروفات مستقلة. يمكنك اختيار أي شهر دون فترة ثابتة.</small></div>
+ <div class="sum"><div class="big"><span class="lab">إجمالي دخل ${esc(monthLabel(m))}</span><div class="num">${n(T.income)}</div><div class="finance-kpis"><div><span>إجمالي المصروفات</span><strong>${n(T.spent)}</strong></div><div class="${T.balance<0?'deficit':''}"><span>${T.balance<0?'العجز المالي':'الرصيد المتبقي'}</span><strong>${n(Math.abs(T.balance))}</strong></div></div>${T.balance<0?'<p class="finance-warning">المصروفات تتجاوز إيرادات الشهر.</p>':''}
  <div class="counts"><div><b>${n(T.fee)}</b><span>الرسوم المحصلة</span></div><div><b>${n(T.other)}</b><span>إيرادات أخرى</span></div><div><b>${n(T.expected)}</b><span>الرسوم المطلوبة</span></div><div><b>${n(T.remaining)}</b><span>متبقي الرسوم</span></div></div>
  <div class="meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div></div>
- <div class="dead"><span class="lab">الأشهر المسجلة</span>${months.map(k=>{const t=monthTotals(k);return `<button class="btn" style="width:100%;margin:3px 0;justify-content:space-between" data-act="month" data-month="${k}" aria-pressed="${k===m}"><span>${esc(monthLabel(k))}</span><b>${n(t.fee+t.other)} ${cur}</b></button>`}).join('')}</div></div>
+ <div class="dead"><span class="lab">الأشهر المسجلة</span>${months.map(k=>{const t=monthTotals(k);return `<button class="btn" style="width:100%;margin:3px 0;justify-content:space-between" data-act="month" data-month="${k}" aria-pressed="${k===m}"><span>${esc(monthLabel(k))}</span><b>الرصيد ${n(t.balance)}</b></button>`}).join('')}</div></div>
  <div class="dead" style="margin-top:12px"><div class="btns"><b>الإيرادات الأخرى – ${esc(monthLabel(m))}</b><button class="btn pri sm" data-act="other-add">إضافة مبلغ</button><button class="btn sm" data-act="export-income">تصدير دخل الشهر</button></div>
- ${T.extra.length?T.extra.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(p=>`<div class="mrow"><div><b>${esc(p.title||'إيراد آخر')}</b><br><small>${esc(p.date||'')}${p.note?' · '+esc(p.note):''}</small></div><span class="mc">${n(p.amt)} ${cur}</span><button class="btn sm" data-act="other-edit" data-pid="${esc(p.id)}">تعديل</button><button class="btn sm danger" data-act="other-delete" data-pid="${esc(p.id)}">حذف</button></div>`).join(''):'<p class="note">لا توجد إيرادات أخرى لهذا الشهر.</p>'}</div>`;
+ ${T.extra.length?T.extra.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(p=>`<div class="mrow"><div><b>${esc(p.title||'إيراد آخر')}</b><br><small>${esc(p.date||'')}${p.note?' · '+esc(p.note):''}</small></div><span class="mc">${n(p.amt)} ${cur}</span><button class="btn sm" data-act="other-edit" data-pid="${esc(p.id)}">تعديل</button><button class="btn sm danger" data-act="other-delete" data-pid="${esc(p.id)}">حذف</button></div>`).join(''):'<p class="note">لا توجد إيرادات أخرى لهذا الشهر.</p>'}</div>${expenseSection(T,m)}`;
  $('#banner').innerHTML=monthStudents().some(x=>x.demo)?'<div class="banner"><span>هذه بيانات تجريبية.</span><button class="btn sm danger" data-act="clear-sample">حذف البيانات التجريبية</button></div>':'';
  const F=[['all','الكل',all.length],['none','لم يسلّم',cnt.none],['part','جزئي',cnt.part],['done','سدّد',cnt.done],['exempt','مستثنى',cnt.exempt]];
  $('#bar').innerHTML=`<input class="search" id="q" type="search" placeholder="ابحث باسم الطالب" value="${esc(ui.q)}" aria-label="بحث"><div class="filters">${F.map(x=>`<button data-act="filter" data-f="${x[0]}" aria-pressed="${ui.f===x[0]}">${x[1]}<b>${x[2]}</b></button>`).join('')}</div>`;
  renderList();
+}
+function expenseSection(T,m){
+ const budget=T.budget,over=budget!==null&&T.spent>budget;
+ const rows=T.expenses.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ return `<section class="dead" style="margin-top:12px" aria-label="المصروفات"><div class="btns"><b>مصروفات ${esc(monthLabel(m))}</b><button class="btn danger" data-act="expense-add">تسجيل مصروف</button><button class="btn sm" data-act="export-finance">تصدير التقرير المالي</button></div>
+ <div class="finance-budget"><div class="mrow"><div><b>ميزانية الصرف</b><br><small>${budget===null?'لم تحدد ميزانية لهذا الشهر':over?'تجاوز الميزانية بمقدار '+n(money(T.spent-budget)):'المتبقي من الميزانية: '+n(money(budget-T.spent))}</small></div><span class="mc">${budget===null?'—':n(budget)}</span><button class="btn sm" data-act="budget">تحديد الميزانية</button></div>${budget!==null?`<div class="mini"><i style="width:${budget>0?Math.min(100,T.spent/budget*100):T.spent>0?100:0}%"></i></div>`:''}${over?'<p class="finance-warning">تنبيه: تجاوزت ميزانية الشهر.</p>':''}</div>
+ ${T.categories.length?`<details open><summary><b>أوجه الصرف</b> · ${n(T.spent)}</summary>${T.categories.map(([k,v])=>`<div class="finance-category"><div class="mrow"><span>${esc(k)}</span><b>${n(v)} · ${T.spent?Math.round(v/T.spent*100):0}%</b></div><div class="mini"><i style="width:${T.spent?v/T.spent*100:0}%"></i></div></div>`).join('')}</details>`:''}
+ <div class="expense-grid"><b>سجل المصروفات (${rows.length})</b>${rows.length?rows.map(p=>`<div class="expense-line"><div><b>${esc(p.title)}</b><br><small>${esc(p.category)} · ${esc(p.date)}${p.recipient?' · '+esc(p.recipient):''}${p.method?' · '+esc(p.method):''}${p.reference?' · مرجع: '+esc(p.reference):''}${p.note?' · '+esc(p.note):''}</small></div><strong class="expense-amount">${n(p.amt)}</strong><div class="btns"><button class="btn sm" data-act="expense-edit" data-pid="${esc(p.id)}">تعديل</button><button class="btn sm danger" data-act="expense-delete" data-pid="${esc(p.id)}">حذف</button></div></div>`).join(''):'<p class="note">لا توجد مصروفات مسجلة لهذا الشهر.</p>'}</div></section>`;
 }
 function renderList(){
   const q=toLat(ui.q).trim().toLowerCase();
@@ -371,6 +389,20 @@ function otherForm(p){
  ${fld('o-note','ملاحظة (اختياري)',p?.note||'')}
  <p id="o-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ الإيراد</button></div></form>`);
 }
+function expenseForm(p){
+ const m=ui.month,categories=[...new Set([...EXP_CATEGORIES,...(p?.category?[p.category]:[])])],methods=[...new Set([...EXP_METHODS,...(p?.method?[p.method]:[])])];
+ openModal(p?'تعديل مصروف':'تسجيل مصروف',`<form id="f-expense" data-pid="${esc(p?.id||'')}" data-month="${esc(m)}" style="display:contents">
+ <p class="note">الشهر: ${esc(monthLabel(m))} · الرصيد الحالي: ${n(monthTotals(m).balance)}</p>
+ ${fld('e-title','بند الصرف / في ماذا صرف المبلغ؟',p?.title||'',{req:1,ph:'مثال: شراء جوائز للطلاب'})}
+ <div class="field"><label for="e-category">تصنيف المصروف</label><select id="e-category" required>${categories.map(k=>`<option value="${esc(k)}" ${(p?.category||'أخرى')===k?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
+ <div class="two">${fld('e-amt','المبلغ المصروف',p?.amt||'',{inputmode:'decimal',req:1})}${fld('e-date','تاريخ الصرف',p?.date||isoToday(),{type:'date',req:1})}</div>
+ ${fld('e-recipient','الجهة المستفيدة أو اسم المورد (اختياري)',p?.recipient||'')}
+ <div class="field"><label for="e-method">طريقة الدفع (اختياري)</label><select id="e-method"><option value="">غير محددة</option>${methods.map(k=>`<option value="${esc(k)}" ${p?.method===k?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
+ ${fld('e-reference','رقم الفاتورة أو مرجع العملية (اختياري)',p?.reference||'')}
+ ${fld('e-note','ملاحظات (اختياري)',p?.note||'')}
+ <p id="e-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ المصروف</button></div></form>`);
+}
+function budgetForm(){openModal('ميزانية '+monthLabel(ui.month),`<form id="f-budget" data-month="${esc(ui.month)}" style="display:contents">${fld('budget-amt','الحد المخطط للصرف',monthTotals(ui.month).budget??'',{inputmode:'decimal',hint:'اتركه فارغًا لإلغاء الميزانية. لا يمنعك التنبيه من تسجيل الصرف الفعلي.'})}<p id="budget-err" role="alert" style="color:var(--bad)"></p><button class="btn pri" type="submit">حفظ الميزانية</button></form>`)}
 function updDates(inp,out){const v=$('#'+inp)&&$('#'+inp).value,o=$('#'+out);if(o)o.innerHTML=v?'<span><b>هـ</b> '+esc(hij(v))+'</span><span><b>م</b> '+esc(gre(v))+'</span>':''}
 
 /* receipt */
@@ -432,10 +464,10 @@ function settingsModal(){
  <div class="btns"><button class="btn pri" type="submit">حفظ الإعدادات</button></div></form>
  <hr style="border:0;border-top:1px solid var(--line);width:100%">
  <h3>التقارير والنسخ الاحتياطي</h3>
- <div class="btns"><button class="btn" data-act="export-csv">تصدير كشف الشهر (CSV)</button><button class="btn" data-act="export-json">نسخة احتياطية لجميع الأشهر (JSON)</button><label class="btn" for="imp" style="cursor:pointer">استيراد نسخة</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
+ <div class="btns"><button class="btn" data-act="export-csv">تصدير كشف الشهر (CSV)</button><button class="btn" data-act="export-finance">تصدير التقرير المالي (CSV)</button><button class="btn" data-act="export-json">نسخة احتياطية لجميع الأشهر (JSON)</button><label class="btn" for="imp" style="cursor:pointer">استيراد نسخة</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
  <div class="btns"><button class="btn" data-act="bulk-add">لصق قائمة طلاب</button></div><p class="note" id="imp-msg"></p>`,true);
 }
-function copyRosterModal(){const sources=monthsList().filter(m=>m!==ui.month&&monthStudents(m).some(s=>!s.demo));openModal('نسخ طلاب إلى '+monthLabel(ui.month),sources.length?`<p class="note">تُنقل الأسماء والإعفاءات والرسوم الخاصة فقط، دون المدفوعات أو الإيرادات.</p><div class="btns">${sources.map(m=>`<button class="btn" data-act="copy-from" data-month="${m}">${esc(monthLabel(m))}</button>`).join('')}</div>`:'<p>لا يوجد شهر آخر يحوي طلابًا.</p>');}
+function copyRosterModal(){const sources=monthsList().filter(m=>m!==ui.month&&monthStudents(m).some(s=>!s.demo));openModal('نسخ طلاب إلى '+monthLabel(ui.month),sources.length?`<p class="note">تُنقل الأسماء والإعفاءات والرسوم الخاصة فقط، دون المدفوعات أو الإيرادات أو المصروفات.</p><div class="btns">${sources.map(m=>`<button class="btn" data-act="copy-from" data-month="${m}">${esc(monthLabel(m))}</button>`).join('')}</div>`:'<p>لا يوجد شهر آخر يحوي طلابًا.</p>');}
 
 function bulkAddModal(){
   openModal('لصق قائمة الطلاب',`<form id="f-bulk" style="display:contents"><div class="field"><label for="b-text">اسم الطالب في كل سطر</label>
@@ -450,6 +482,16 @@ function csv(){
  const head=['الشهر','م','الاسم','رسوم الشهر','المدفوع','المتبقي','الحالة','آخر دفعة'];
  const rows=monthStudents().map((s,i)=>{const c=calc(s);return[ui.month,i+1,s.name,c.fee,c.paid,c.rem,c.st,c.last]});
  return '﻿'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n');
+}
+function csvSafe(v){let x=String(v??'');if(typeof v==='string'&&/^[\s]*[=+@\-\t\r]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'}
+function financeCsv(){
+ const m=ui.month,T=monthTotals(m),rows=[['الشهر','النوع','البند','التصنيف','الدخل','الصرف','التاريخ','الجهة','طريقة الدفع','المرجع','الملاحظات']];
+ monthStudents(m).forEach(s=>s.payments.filter(p=>payMonth(p)===m).forEach(p=>rows.push([m,'رسوم',s.name,'رسوم الطلاب',p.amt,'',p.date,'','','',p.note])));
+ T.extra.forEach(p=>rows.push([m,'إيراد آخر',p.title,'أخرى',p.amt,'',p.date,'','','',p.note]));
+ T.expenses.forEach(p=>rows.push([m,'مصروف',p.title,p.category,'',p.amt,p.date,p.recipient,p.method,p.reference,p.note]));
+ rows.splice(1,rows.length-1,...rows.slice(1).sort((a,b)=>String(a[6]).localeCompare(String(b[6]))));
+ rows.push([],['الإجماليات','','','',T.income,T.spent],['الرصيد الصافي',T.balance],['ميزانية الصرف',T.budget??'غير محددة']);
+ return '\uFEFF'+rows.map(r=>r.map(csvSafe).join(',')).join('\r\n');
 }
 function incomeCsv(){
  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
@@ -472,6 +514,11 @@ document.addEventListener('click',async e=>{
     case 'copy-from':{const count=copyRoster(el.dataset.month,ui.month);if(count){persist();closeModal();render();toast('تم نسخ '+count+' طالبًا')}else toast('لا يمكن النسخ إلى شهر يحتوي طلابًا');}break;
     case 'month':if(validMonth(el.dataset.month)){ui.month=el.dataset.month;ui.f='all';render()}break;
     case 'other-add':otherForm();break;
+    case 'expense-add':expenseForm();break;
+    case 'expense-edit':{const p=S.expenses.find(x=>x.id===el.dataset.pid&&x.month===ui.month);if(p)expenseForm(p)}break;
+    case 'expense-delete':{const p=S.expenses.find(x=>x.id===el.dataset.pid&&x.month===ui.month);if(p&&confirm('حذف المصروف: '+p.title+' ('+n(p.amt)+')؟')){S.expenses=S.expenses.filter(x=>x!==p);persist();render();toast('تم حذف المصروف')}}break;
+    case 'budget':budgetForm();break;
+    case 'export-finance':saveFile('التقرير-المالي-'+ui.month+'.csv',financeCsv());break;
     case 'other-edit':{const p=S.otherIncome.find(x=>x.id===el.dataset.pid);if(p)otherForm(p)}break;
     case 'other-delete':if(confirm('هل تريد حذف هذا الإيراد؟')){S.otherIncome=S.otherIncome.filter(x=>x.id!==el.dataset.pid);persist();render()}break;
     case 'export-income':saveFile('دخل-'+ui.month+'.csv',incomeCsv());break;
@@ -535,6 +582,17 @@ document.addEventListener('submit',async e=>{
     ensureMonth(month);const data={id:f.dataset.pid||uid(),title,amt,month,date,note:$('#o-note').value.trim()};
     const i=S.otherIncome.findIndex(x=>x.id===data.id);if(i>=0)S.otherIncome[i]=data;else S.otherIncome.push(data);
     ui.month=month;persist();closeModal();render();toast('تم حفظ الإيراد');
+  }else if(f.id==='f-expense'){
+    const month=f.dataset.month,title=$('#e-title').value.trim(),raw=toLat($('#e-amt').value).replace(/[٫,]/g,'.').trim(),amt=money(+raw),date=$('#e-date').value,category=$('#e-category').value;
+    if(month!==ui.month||!validMonth(month)||!title||!raw||!Number.isFinite(amt)||amt<=0||!date||!category){$('#e-err').textContent='أدخل بند الصرف والمبلغ الموجب والتصنيف والتاريخ الصحيح';return}
+    const data={id:f.dataset.pid||uid(),month,title,amt,date,category,recipient:$('#e-recipient').value.trim(),method:$('#e-method').value,reference:$('#e-reference').value.trim(),note:$('#e-note').value.trim()};
+    const i=S.expenses.findIndex(x=>x.id===data.id&&x.month===month);if(f.dataset.pid&&i<0){$('#e-err').textContent='المصروف غير موجود';return}
+    ensureMonth(month);if(i>=0)S.expenses[i]=data;else S.expenses.push(data);
+    persist();closeModal();render();toast('تم حفظ المصروف');
+  }else if(f.id==='f-budget'){
+    const raw=toLat($('#budget-amt').value).replace(/[٫,]/g,'.').trim(),amt=raw===''?null:money(+raw);
+    if(f.dataset.month!==ui.month||amt!==null&&(!Number.isFinite(amt)||amt<0)){$('#budget-err').textContent='أدخل مبلغًا صحيحًا أو اتركه فارغًا';return}
+    ensureMonth();S.monthSettings[ui.month].budget=amt;persist();closeModal();render();toast('تم حفظ الميزانية');
   }else if(f.id==='f-set'){
     const fee=+toLat($('#t-fee').value);if(!Number.isFinite(fee)||fee<0){toast('أدخل رسومًا صحيحة');return}ensureMonth();S.monthSettings[ui.month].fee=fee;S.settings.teacher=$('#t-teacher').value.trim();
     persist();closeModal();render();toast('تم حفظ الإعدادات');
