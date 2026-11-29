@@ -172,7 +172,7 @@ h1,h2,h3,p{margin:0}
       <span class="sync" id="sync"><i></i><span>جارٍ التحميل</span></span>
       
       <button class="btn pri" data-act="add">إضافة طالب</button><button class="btn" data-act="other-add">إضافة إيراد آخر</button><button class="btn danger" data-act="expense-add">تسجيل مصروف</button>
-      <button class="btn" data-act="settings">الإعدادات</button><button class="btn" id="logout">خروج</button>
+      <button class="btn" data-act="settings">الإعدادات</button><button class="btn" id="lock-session">قفل PIN</button><button class="btn" id="logout">تسجيل الخروج</button>
     </div>
   </header>
   <section id="summary" aria-label="ملخص الرسوم"></section>
@@ -184,6 +184,7 @@ h1,h2,h3,p{margin:0}
 <div class="toast" id="toast" hidden><span></span></div>
 <div class="lock" id="auth-screen"><form id="auth-form"><h2>رسوم</h2><p class="note">أول زيارة؟ أنشئ حسابًا جديدًا، ثم استخدم الاسم وكلمة المرور نفسيهما في كل مرة.</p><div class="tabs" role="group" aria-label="نوع الدخول"><button type="button" id="mode-signup" aria-pressed="true">حساب جديد</button><button type="button" id="mode-login" aria-pressed="false">لدي حساب</button></div><div class="field"><label for="auth-user">اسم المستخدم</label><input id="auth-user" autocomplete="username" dir="ltr" required placeholder="username"></div><div class="field"><label for="auth-pass">كلمة المرور</label><input id="auth-pass" type="password" autocomplete="current-password" required minlength="10" maxlength="72"></div><small class="note">اسم المستخدم بالإنجليزية (3 أحرف على الأقل)، وكلمة المرور 10 أحرف على الأقل.</small><button class="btn pri" id="auth-submit" type="submit">إنشاء الحساب والدخول</button><p class="note" id="auth-err" role="alert"></p><p class="note">احتفظ بكلمة المرور؛ لا يوجد استرداد تلقائي عبر البريد في هذه النسخة.</p></form></div>
 
+<div class="lock" id="pin-screen" hidden><form id="pin-form"><h2>رسوم</h2><p id="pin-help" class="note"></p><div class="field"><label for="pin-code">رمز PIN (6 أرقام)</label><input id="pin-code" type="password" inputmode="numeric" autocomplete="off" maxlength="6" required dir="ltr"></div><div class="field" id="pin-confirm-field" hidden><label for="pin-confirm">تأكيد الرمز</label><input id="pin-confirm" type="password" inputmode="numeric" autocomplete="off" maxlength="6" dir="ltr"></div><button class="btn pri" id="pin-submit" type="submit">فتح الموقع</button><button class="btn" id="pin-logout" type="button">تسجيل الخروج والدخول بكلمة المرور</button><p class="note" id="pin-err" role="alert"></p></form></div>
 <script>
 (function(){
 'use strict';
@@ -227,12 +228,21 @@ function normalize(d){
  return{v:5,seq:+d.seq||0,sample:students.some(x=>x.demo),students,otherIncome:income,expenses,monthSettings:ms,settings:{teacher:String(old.teacher||''),fee:legacyFee}};
 }
 let S=defaults(), ui={q:'',f:'all',month:isoToday().slice(0,7)};
+let calendarMonth=isoToday().slice(0,7),pendingMonth=null;
 
 /* ---------- storage ---------- */
 const BASE='https://amgiblnhemvhgivldvpc.supabase.co', KEY='sb_publishable_i6YTmwgbbWQw-szGQV4GGQ_A5SCtG77';
 let session=null,revision=0,saveTimer=null,saving=false,dirty=false,blocked=false,refreshing=null;
-const tokenKey='rusum:auth:v2';
-function keepSession(v){session=v;try{if(v)sessionStorage.setItem(tokenKey,JSON.stringify(v));else sessionStorage.removeItem(tokenKey)}catch(_){}}
+const tokenKey='rusum:pin-v1',legacyTokenKey='rusum:auth:v2';
+let vaultKey=null,vaultSalt=null,pinMode='setup',lastActivity=Date.now(),locking=false,authBusy=false,pinBusy=false;
+const bytesToB64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const b64ToBytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+function readVault(){try{const v=JSON.parse(sessionStorage.getItem(tokenKey)||'null');return v&&v.salt&&v.iv&&v.data?v:null}catch(_){return null}}
+function clearVault(){session=null;vaultKey=null;vaultSalt=null;try{sessionStorage.removeItem(tokenKey);sessionStorage.removeItem(legacyTokenKey)}catch(_){}}
+async function derivePinKey(pin,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function sealSession(){if(!session||!vaultKey||!vaultSalt)return;const iv=crypto.getRandomValues(new Uint8Array(12));const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,new TextEncoder().encode(JSON.stringify(session)));sessionStorage.setItem(tokenKey,JSON.stringify({salt:bytesToB64(vaultSalt),iv:bytesToB64(iv),data:bytesToB64(data),tries:0}));}
+async function openVault(v,pin){const salt=b64ToBytes(v.salt),key=await derivePinKey(pin,salt),raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(v.iv)},key,b64ToBytes(v.data));const value=JSON.parse(new TextDecoder().decode(raw));if(!value?.access_token||!value?.refresh_token||!value?.user?.id)throw Error('invalid session');vaultKey=key;vaultSalt=salt;session=value;}
+
 async function request(path,opts={},auth=false){
  const h={apikey:KEY,'Content-Type':'application/json',...(opts.headers||{})};
  if(auth){if(!session)throw Error('سجّل الدخول');if(session.expires_at<=Date.now()/1000+60)await refreshSession();h.Authorization='Bearer '+session.access_token}
@@ -241,8 +251,8 @@ async function request(path,opts={},auth=false){
  if(!res.ok)throw Error(body?.error_description||body?.msg||body?.message||body?.error||('HTTP '+res.status));
  return body;
 }
-function acceptSession(data){if(!data?.access_token||!data?.user?.id)throw Error('تعذّر تسجيل الدخول');keepSession({...data,expires_at:data.expires_at||Math.floor(Date.now()/1000)+(data.expires_in||3600)});}
-async function refreshSession(){if(refreshing)return refreshing;refreshing=(async()=>{if(!session?.refresh_token)throw Error('انتهت الجلسة');acceptSession(await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}));})();try{await refreshing}finally{refreshing=null}}
+async function acceptSession(data){if(!data?.access_token||!data?.user?.id)throw Error('تعذّر تسجيل الدخول');session={...data,expires_at:data.expires_at||Math.floor(Date.now()/1000)+(data.expires_in||3600)};if(vaultKey)await sealSession();}
+async function refreshSession(){if(refreshing)return refreshing;refreshing=(async()=>{if(!session?.refresh_token)throw Error('انتهت الجلسة');await acceptSession(await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}));})();try{await refreshing}finally{refreshing=null}}
 function setSync(k){const el=$('#sync');if(!el)return;const m={saving:['جارٍ الحفظ',''],saved:['محفوظ سحابيًا',''],error:['تعذّر الحفظ — اضغط لإعادة المحاولة','err'],load:['جارٍ التحميل',''],conflict:['تعارض مع جهاز آخر — صدّر نسخة قبل إعادة التحميل','err']}[k];el.className='sync '+m[1];el.lastElementChild.textContent=m[0];}
 function persist(){if(!session)return;dirty=true;setSync(blocked?'conflict':'saving');clearTimeout(saveTimer);saveTimer=setTimeout(flush,250)}
 async function flush(){
@@ -257,7 +267,7 @@ async function flush(){
  }catch(e){dirty=true;setSync(blocked?'conflict':'error');saving=false;return}
  saving=false;if(dirty)flush();
 }
-async function loadState(){setSync('load');const rows=await request('/rest/v1/rusum_state?user_id=eq.'+encodeURIComponent(session.user.id)+'&select=state,revision',{},true);S=rows?.length?normalize(rows[0].state):defaults();revision=rows?.[0]?.revision||0;dirty=false;blocked=false;render();setSync('saved');$('#auth-screen').hidden=true;$('#app').hidden=false;}
+async function loadState(){setSync('load');const rows=await request('/rest/v1/rusum_state?user_id=eq.'+encodeURIComponent(session.user.id)+'&select=state,revision',{},true);S=rows?.length?normalize(rows[0].state):defaults();revision=rows?.[0]?.revision||0;dirty=false;blocked=false;render();setSync('saved');$('#auth-screen').hidden=true;$('#pin-screen').hidden=true;$('#app').hidden=false;lastActivity=Date.now();}
 
 /* ---------- calculations ---------- */
 const monthName=new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{month:'long',year:'numeric'});
@@ -295,13 +305,20 @@ async function saveFile(filename,data){try{const blob=data instanceof Blob?data:
 const dateBlock=iso=>'<span><span class="k">هـ</span> '+esc(hij(iso))+'</span><br><span><span class="k">م</span> '+esc(gre(iso))+'</span>';
 
 /* ---------- render ---------- */
+function requestMonth(m){
+ if(!validMonth(m)||m===ui.month){const input=$('#active-month');if(input)input.value=ui.month;return}
+ const input=$('#active-month');if(input)input.value=ui.month;
+ pendingMonth=m;
+ openModal('تأكيد تغيير الشهر',`<p>أنت الآن في <b>${esc(monthLabel(ui.month))}</b>. هل تريد الانتقال إلى <b>${esc(monthLabel(m))}</b>؟</p><p class="note">ستبقى جميع البيانات في شهرها الحالي دون نقل أو تعديل.</p><div class="btns"><button class="btn pri" data-act="month-confirm">موافقة</button><button class="btn" data-act="close">إلغاء</button></div>`);
+}
+function checkCalendar(){const now=isoToday().slice(0,7);if(now===calendarMonth)return;if($('#app').hidden){calendarMonth=now;return}if(ui.month===calendarMonth){if(!$('#modal').hidden||dirty||saving||locking)return;ui.month=now;ui.f='all';ui.q='';calendarMonth=now;render();toast('تم الانتقال تلقائيًا إلى الشهر الحالي')}else calendarMonth=now;}
 function render(){
  const f=S.settings,m=ui.month,T=monthTotals(m),all=T.all,cur='',cnt={done:0,part:0,none:0,exempt:0};
  $('#sub').textContent=[monthLabel(m),f.teacher].filter(Boolean).join(' · ');
  all.forEach(x=>{cnt[x.c.st]++});
  const pct=T.expected?Math.min(100,Math.round((T.expected-T.remaining)/T.expected*100)):0;
  const months=monthsList();
- $('#summary').innerHTML=`<div class="field"><label for="active-month">الشهر المحاسبي (ميلادي)</label><input id="active-month" type="month" value="${esc(m)}" required><small>لكل شهر قائمة طلاب ورسوم وإيرادات ومصروفات مستقلة. يمكنك اختيار أي شهر دون فترة ثابتة.</small></div>
+ $('#summary').innerHTML=`<div class="field"><label for="active-month">الشهر المحاسبي (ميلادي)</label><input id="active-month" type="month" value="${esc(m)}" required><small>الشهر الميلادي الحالي: ${esc(monthLabel(isoToday().slice(0,7)))}. تغيير الشهر يدويًا يتطلب الموافقة.</small><button class="btn sm" data-act="month" data-month="${isoToday().slice(0,7)}">العودة للشهر الحالي</button></div>
  <div class="sum"><div class="big"><span class="lab">إجمالي دخل ${esc(monthLabel(m))}</span><div class="num">${n(T.income)}</div><div class="finance-kpis"><div><span>إجمالي المصروفات</span><strong>${n(T.spent)}</strong></div><div class="${T.balance<0?'deficit':''}"><span>${T.balance<0?'العجز المالي':'الرصيد المتبقي'}</span><strong>${n(Math.abs(T.balance))}</strong></div></div>${T.balance<0?'<p class="finance-warning">المصروفات تتجاوز إيرادات الشهر.</p>':''}
  <div class="counts"><div><b>${n(T.fee)}</b><span>الرسوم المحصلة</span></div><div><b>${n(T.other)}</b><span>إيرادات أخرى</span></div><div><b>${n(T.expected)}</b><span>الرسوم المطلوبة</span></div><div><b>${n(T.remaining)}</b><span>متبقي الرسوم</span></div></div>
  <div class="meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div></div>
@@ -360,7 +377,7 @@ function openModal(title,body,wide){
   m.hidden=false;
   const first=m.querySelector('input:not([type=hidden]),textarea');if(first&&!wide)setTimeout(()=>{try{first.focus({preventScroll:true})}catch(e){}},30);
 }
-const closeModal=()=>{const m=$('#modal');m.hidden=true;m.innerHTML=''};
+const closeModal=()=>{const m=$('#modal');m.hidden=true;m.innerHTML='';pendingMonth=null;};
 const byId=id=>monthStudents().find(s=>s.id===id);
 const fld=(id,label,val,opt)=>{opt=opt||{};return `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${opt.type||'text'}" value="${esc(val)}" ${opt.ph?`placeholder="${esc(opt.ph)}"`:''} ${opt.inputmode?`inputmode="${opt.inputmode}"`:''} ${opt.dir?`dir="${opt.dir}"`:''} ${opt.req?'required':''} ${opt.min!=null?`min="${opt.min}"`:''} autocomplete="off">${opt.hint?`<small>${opt.hint}</small>`:''}</div>`};
 
@@ -386,7 +403,7 @@ function otherForm(p){
  openModal(p?'تعديل إيراد':'إضافة إيراد آخر',`<form id="f-other" data-pid="${esc(p?.id||'')}" style="display:contents">
  ${fld('o-title','مصدر المبلغ (مثل تبرع أو دعم)',p?.title||'',{req:1})}
  ${fld('o-amt','المبلغ',p?.amt||'',{inputmode:'decimal',req:1})}
- ${fld('o-month','الشهر المحاسبي',p?payMonth(p):ui.month,{type:'month',req:1})}
+ <div class="field"><label for="o-month">الشهر المحاسبي</label><input id="o-month" type="month" value="${esc(ui.month)}" readonly required></div>
  ${fld('o-date','تاريخ الاستلام',p?.date||isoToday(),{type:'date',req:1})}
  ${fld('o-note','ملاحظة (اختياري)',p?.note||'')}
  <p id="o-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ الإيراد</button></div></form>`);
@@ -444,6 +461,7 @@ async function showReceipt(s,p){
   let cv,url;
   try{cv=await drawReceipt(s,p);url=cv.toDataURL('image/png')}catch(err){
     openModal('تم حفظ الدفعة','<p>سُجّلت الدفعة، لكن تعذّر إنشاء صورة الإيصال. يمكنك إنشاؤها لاحقًا من زر «السجل» ثم «الإيصال».</p><div class="btns"><button class="btn pri" data-act="close">حسنًا</button></div>');return}
+  if($('#app').hidden)return;
   curReceipt={cv,s,p,url};
   openModal('إيصال التسليم',`<img class="rc" src="${url}" alt="إيصال استلام رسوم ${esc(s.name)}"><p class="note" style="text-align:center">احفظ الصورة أو انسخها لمشاركتها.</p><div class="btns" style="justify-content:center"><button class="btn pri" data-act="rc-save">حفظ الصورة</button><button class="btn" data-act="rc-copy">نسخ الصورة</button></div>`);
 }
@@ -514,7 +532,8 @@ document.addEventListener('click',async e=>{
     case 'add':studentForm();break;
     case 'copy-roster':copyRosterModal();break;
     case 'copy-from':{const count=copyRoster(el.dataset.month,ui.month);if(count){persist();closeModal();render();toast('تم نسخ '+count+' طالبًا')}else toast('لا يمكن النسخ إلى شهر يحتوي طلابًا');}break;
-    case 'month':if(validMonth(el.dataset.month)){ui.month=el.dataset.month;ui.f='all';render()}break;
+    case 'month':requestMonth(el.dataset.month);break;
+    case 'month-confirm':if(validMonth(pendingMonth)){const target=pendingMonth;closeModal();ui.month=target;ui.f='all';ui.q='';render()}break;
     case 'other-add':otherForm();break;
     case 'expense-add':expenseForm();break;
     case 'expense-edit':{const p=S.expenses.find(x=>x.id===el.dataset.pid&&x.month===ui.month);if(p)expenseForm(p)}break;
@@ -554,7 +573,7 @@ document.addEventListener('input',e=>{
 
 });
 document.addEventListener('change',e=>{
-  if(e.target.id==='active-month'&&validMonth(e.target.value)){ui.month=e.target.value;ui.f='all';render()}
+  if(e.target.id==='active-month'){requestMonth(e.target.value)}
   else if(e.target.id==='p-month'&&validMonth(e.target.value)){const st=byId($('#f-pay').dataset.id);if(st){const c=calc(st,e.target.value);$('#p-amt').value=c.rem||'';$('#p-balance').textContent='المتبقي لهذا الشهر: '+n(c.rem)+' '+''}}
   else if(e.target.id==='imp'){
     const f=e.target.files&&e.target.files[0];if(!f)return;
@@ -580,9 +599,9 @@ document.addEventListener('submit',async e=>{
     s.payments.push(p);persist();render();toast('تم حفظ الدفعة');showReceipt(s,p);
   }else if(f.id==='f-other'){
     const title=$('#o-title').value.trim(),amt=+toLat($('#o-amt').value).replace(/[٫,]/g,'.').trim(),month=$('#o-month').value,date=$('#o-date').value;
-    if(!title||!Number.isFinite(amt)||amt<=0||!validMonth(month)||!date){$('#o-err').textContent='أدخل المصدر والمبلغ الصحيح والشهر والتاريخ';return}
+    if(!title||!Number.isFinite(amt)||amt<=0||!validMonth(month)||month!==ui.month||!date){$('#o-err').textContent='أدخل المصدر والمبلغ الصحيح والشهر والتاريخ';return}
     ensureMonth(month);const data={id:f.dataset.pid||uid(),title,amt,month,date,note:$('#o-note').value.trim()};
-    const i=S.otherIncome.findIndex(x=>x.id===data.id);if(i>=0)S.otherIncome[i]=data;else S.otherIncome.push(data);
+    const i=S.otherIncome.findIndex(x=>x.id===data.id&&payMonth(x)===ui.month);if(f.dataset.pid&&i<0){$('#o-err').textContent='الإيراد غير موجود في هذا الشهر';return}if(i>=0)S.otherIncome[i]=data;else S.otherIncome.push(data);
     ui.month=month;persist();closeModal();render();toast('تم حفظ الإيراد');
   }else if(f.id==='f-expense'){
     const month=f.dataset.month,title=$('#e-title').value.trim(),raw=toLat($('#e-amt').value).replace(/[٫,]/g,'.').trim(),amt=money(+raw),date=$('#e-date').value,category=$('#e-category').value;
@@ -609,20 +628,41 @@ window.addEventListener('unhandledrejection',e=>toast('حدث خطأ: '+((e.reas
 window.addEventListener('error',e=>toast('حدث خطأ: '+e.message));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeModal()});
 /* ---------- boot ---------- */
-function showAuth(){S=defaults();ui.month=isoToday().slice(0,7);ui.q='';ui.f='all';revision=0;dirty=false;blocked=false;clearTimeout(saveTimer);closeModal();$('#app').hidden=true;$('#auth-screen').hidden=false;$('#auth-pass').value='';}
+function wipeView(){S=defaults();ui.month=isoToday().slice(0,7);calendarMonth=ui.month;ui.q='';ui.f='all';revision=0;dirty=false;blocked=false;clearTimeout(saveTimer);closeModal();curReceipt=null;for(const id of ['summary','list','bar','banner','sub'])$('#'+id).textContent='';$('#app').hidden=true;$('#toast').hidden=true;}
+function showAuth(){wipeView();$('#pin-screen').hidden=true;$('#auth-screen').hidden=false;$('#auth-pass').value='';}
+function showPin(mode){wipeView();pinMode=mode;$('#auth-screen').hidden=true;$('#pin-screen').hidden=false;$('#pin-code').value='';$('#pin-confirm').value='';$('#pin-confirm-field').hidden=mode!=='setup';$('#pin-confirm').required=mode==='setup';$('#pin-help').textContent=mode==='setup'?'اختر رمزًا من 6 أرقام لقفل هذه الجلسة على هذا الجهاز.':'أدخل رمز PIN لفتح الجلسة. إذا نسيته، سجّل الدخول بكلمة المرور.';$('#pin-submit').textContent=mode==='setup'?'حفظ الرمز والدخول':'فتح الموقع';$('#pin-err').textContent='';}
 let authMode='signup';
 function setAuthMode(mode){authMode=mode;$('#mode-signup').setAttribute('aria-pressed',String(mode==='signup'));$('#mode-login').setAttribute('aria-pressed',String(mode==='login'));$('#auth-submit').textContent=mode==='signup'?'إنشاء الحساب والدخول':'تسجيل الدخول';$('#auth-pass').autocomplete=mode==='signup'?'new-password':'current-password';$('#auth-err').textContent='';}
 $('#mode-signup').addEventListener('click',()=>setAuthMode('signup'));$('#mode-login').addEventListener('click',()=>setAuthMode('login'));setAuthMode('signup');
-$('#auth-form').addEventListener('submit',async e=>{e.preventDefault();e.stopImmediatePropagation();const mode=authMode,u=$('#auth-user').value.trim().toLowerCase(),p=$('#auth-pass').value,err=$('#auth-err'),buttons=$('#auth-form').querySelectorAll('button');err.textContent='';
+$('#auth-form').addEventListener('submit',async e=>{e.preventDefault();e.stopImmediatePropagation();if(authBusy)return;const mode=authMode,u=$('#auth-user').value.trim().toLowerCase(),p=$('#auth-pass').value,err=$('#auth-err'),buttons=$('#auth-form').querySelectorAll('button');err.textContent='';
  if(!/^[a-z0-9_]{3,30}$/.test(u)||p.length<10||p.length>72){err.textContent='اسم المستخدم 3–30 حرفًا إنجليزيًا أو رقمًا أو _، وكلمة المرور من 10 إلى 72 حرفًا';return}
- buttons.forEach(b=>b.disabled=true);
- try{if(mode==='signup')await request('/functions/v1/rusum-signup',{method:'POST',body:JSON.stringify({username:u,password:p})});acceptSession(await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:u+'@rusum-users.example.com',password:p})}));await loadState();$('#auth-pass').value='';}
- catch(e){keepSession(null);showAuth();err.textContent=mode==='signup'?'تعذّر إنشاء الحساب أو الدخول: '+e.message:'اسم المستخدم أو كلمة المرور غير صحيحة. إذا لم تنشئ حسابًا من قبل، اختر «حساب جديد».';}finally{buttons.forEach(b=>b.disabled=false);}
+ authBusy=true;buttons.forEach(b=>b.disabled=true);
+ try{clearVault();if(mode==='signup')await request('/functions/v1/rusum-signup',{method:'POST',body:JSON.stringify({username:u,password:p})});await acceptSession(await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:u+'@rusum-users.example.com',password:p})}));$('#auth-pass').value='';showPin('setup');}
+ catch(e){clearVault();showAuth();err.textContent=mode==='signup'?'تعذّر إنشاء الحساب أو الدخول: '+e.message:'اسم المستخدم أو كلمة المرور غير صحيحة. إذا لم تنشئ حسابًا من قبل، اختر «حساب جديد».';}finally{authBusy=false;buttons.forEach(b=>b.disabled=false);}
 });
-$('#logout').addEventListener('click',async()=>{if(saving){toast('انتظر اكتمال الحفظ');return}if(dirty){await flush();if(dirty){toast('لم تحفظ التغييرات. صدّر نسخة احتياطية قبل الخروج.');return}}try{await request('/auth/v1/logout',{method:'POST'},true)}catch(_){}keepSession(null);showAuth();});
+$('#pin-form').addEventListener('submit',async e=>{
+ e.preventDefault();e.stopImmediatePropagation();if(pinBusy)return;
+ const pin=toLat($('#pin-code').value).trim(),err=$('#pin-err'),mode=pinMode;err.textContent='';
+ if(!/^\d{6}$/.test(pin)){err.textContent='أدخل 6 أرقام';return}
+ if(mode==='setup'&&(pin!==toLat($('#pin-confirm').value).trim()||/^(\d)\1{5}$/.test(pin)||['123456','654321','012345','111222','112233','121212','987654'].includes(pin))){err.textContent='اختر رمزًا غير سهل التخمين وتأكد من تطابق الرمزَين';return}
+ pinBusy=true;const buttons=$('#pin-form').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
+ try{
+  if(mode==='setup'){if(!session)throw Error('no session');vaultSalt=crypto.getRandomValues(new Uint8Array(16));vaultKey=await derivePinKey(pin,vaultSalt);await sealSession();}
+  else {const v=readVault();if(!v)throw Error('no vault');try{await openVault(v,pin)}catch(_){v.tries=(+v.tries||0)+1;if(v.tries>=5){clearVault();showAuth();setAuthMode('login');$('#auth-err').textContent='انتهت محاولات الرمز. سجّل الدخول بكلمة المرور.';}else{sessionStorage.setItem(tokenKey,JSON.stringify(v));err.textContent='الرمز غير صحيح. المحاولات المتبقية: '+(5-v.tries);}return;}await sealSession();}
+  await loadState();$('#pin-code').value='';$('#pin-confirm').value='';
+ }catch(_){clearVault();showAuth();setAuthMode('login');$('#auth-err').textContent='تعذّر فتح الجلسة. سجّل الدخول مرة أخرى بكلمة المرور.';}
+ finally{pinBusy=false;buttons.forEach(b=>b.disabled=false);}
+});
+async function safeToLeave(){if(saving||refreshing)return false;if(dirty){await flush();if(dirty||saving)return false}return true}
+async function lockNow(){if(locking||!session||$('#app').hidden)return;locking=true;try{if(!await safeToLeave()){toast('لم يكتمل الحفظ. أعد المحاولة بعد حفظ البيانات.');return}if(!$('#modal').hidden){closeModal()}session=null;vaultKey=null;vaultSalt=null;showPin('unlock');}finally{locking=false;}}
+async function signOut(){if(locking||authBusy||pinBusy)return;locking=true;try{if(!$('#app').hidden&&!await safeToLeave()){toast('لم يكتمل الحفظ. صدّر نسخة قبل الخروج.');return}try{if(session)await request('/auth/v1/logout?scope=local',{method:'POST'},true)}catch(_){}clearVault();showAuth();setAuthMode('login');$('#auth-user').value='';}finally{locking=false;}}
+$('#lock-session').addEventListener('click',lockNow);$('#logout').addEventListener('click',signOut);$('#pin-logout').addEventListener('click',signOut);
 $('#sync').addEventListener('click',()=>{if(dirty&&!blocked)flush()});
+for(const event of ['pointerdown','keydown','touchstart','input'])document.addEventListener(event,()=>{if(!$('#app').hidden)lastActivity=Date.now()},{passive:true});
+setInterval(()=>{if(!$('#app').hidden&&Date.now()-lastActivity>=300000)lockNow();else checkCalendar()},15000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(!$('#app').hidden&&Date.now()-lastActivity>=300000)lockNow();else checkCalendar()}});
 window.addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue=''}});
-(async()=>{showAuth();try{const v=JSON.parse(sessionStorage.getItem(tokenKey)||'null');if(v){keepSession(v);await loadState()}}catch(_){keepSession(null);showAuth()}})();
+(()=>{showAuth();try{sessionStorage.removeItem(legacyTokenKey);if(readVault())showPin('unlock')}catch(_){clearVault()}})();
 
 })();
 </script>
