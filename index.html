@@ -181,7 +181,7 @@ h1,h2,h3,p{margin:0}
 </div>
 <div id="modal" hidden></div>
 <div class="toast" id="toast" hidden><span></span></div>
-<div class="lock" id="auth-screen"><form id="auth-form"><h2>رسوم</h2><p class="note">إدارة رسوم طلاب الحلقة — سجّل دخولك أو أنشئ حسابًا جديدًا</p><div class="field"><label for="auth-user">اسم المستخدم</label><input id="auth-user" autocomplete="username" dir="ltr" required placeholder="username"></div><div class="field"><label for="auth-pass">كلمة المرور</label><input id="auth-pass" type="password" autocomplete="current-password" required minlength="10" maxlength="72"></div><button class="btn pri" type="submit" value="login">تسجيل الدخول</button><button class="btn" type="submit" value="signup">إنشاء حساب جديد</button><p class="note" id="auth-err" role="alert"></p><p class="note">احتفظ بكلمة المرور؛ لا يوجد استرداد تلقائي عبر البريد في هذه النسخة.</p></form></div>
+<div class="lock" id="auth-screen"><form id="auth-form"><h2>رسوم</h2><p class="note">أول زيارة؟ أنشئ حسابًا جديدًا، ثم استخدم الاسم وكلمة المرور نفسيهما في كل مرة.</p><div class="tabs" role="group" aria-label="نوع الدخول"><button type="button" id="mode-signup" aria-pressed="true">حساب جديد</button><button type="button" id="mode-login" aria-pressed="false">لدي حساب</button></div><div class="field"><label for="auth-user">اسم المستخدم</label><input id="auth-user" autocomplete="username" dir="ltr" required placeholder="username"></div><div class="field"><label for="auth-pass">كلمة المرور</label><input id="auth-pass" type="password" autocomplete="current-password" required minlength="10" maxlength="72"></div><small class="note">اسم المستخدم بالإنجليزية (3 أحرف على الأقل)، وكلمة المرور 10 أحرف على الأقل.</small><button class="btn pri" id="auth-submit" type="submit">إنشاء الحساب والدخول</button><p class="note" id="auth-err" role="alert"></p><p class="note">احتفظ بكلمة المرور؛ لا يوجد استرداد تلقائي عبر البريد في هذه النسخة.</p></form></div>
 
 <script>
 (function(){
@@ -609,11 +609,14 @@ window.addEventListener('error',e=>toast('حدث خطأ: '+e.message));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeModal()});
 /* ---------- boot ---------- */
 function showAuth(){S=defaults();revision=0;dirty=false;blocked=false;clearTimeout(saveTimer);closeModal();$('#app').hidden=true;$('#auth-screen').hidden=false;$('#auth-pass').value='';}
-$('#auth-form').addEventListener('submit',async e=>{e.preventDefault();e.stopImmediatePropagation();const mode=e.submitter?.value||'login',u=$('#auth-user').value.trim().toLowerCase(),p=$('#auth-pass').value,err=$('#auth-err'),buttons=$('#auth-form').querySelectorAll('button');err.textContent='';
+let authMode='signup';
+function setAuthMode(mode){authMode=mode;$('#mode-signup').setAttribute('aria-pressed',String(mode==='signup'));$('#mode-login').setAttribute('aria-pressed',String(mode==='login'));$('#auth-submit').textContent=mode==='signup'?'إنشاء الحساب والدخول':'تسجيل الدخول';$('#auth-pass').autocomplete=mode==='signup'?'new-password':'current-password';$('#auth-err').textContent='';}
+$('#mode-signup').addEventListener('click',()=>setAuthMode('signup'));$('#mode-login').addEventListener('click',()=>setAuthMode('login'));setAuthMode('signup');
+$('#auth-form').addEventListener('submit',async e=>{e.preventDefault();e.stopImmediatePropagation();const mode=authMode,u=$('#auth-user').value.trim().toLowerCase(),p=$('#auth-pass').value,err=$('#auth-err'),buttons=$('#auth-form').querySelectorAll('button');err.textContent='';
  if(!/^[a-z0-9_]{3,30}$/.test(u)||p.length<10||p.length>72){err.textContent='اسم المستخدم 3–30 حرفًا إنجليزيًا أو رقمًا أو _، وكلمة المرور من 10 إلى 72 حرفًا';return}
  buttons.forEach(b=>b.disabled=true);
  try{if(mode==='signup')await request('/functions/v1/rusum-signup',{method:'POST',body:JSON.stringify({username:u,password:p})});acceptSession(await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:u+'@rusum-users.example.com',password:p})}));await loadState();$('#auth-pass').value='';}
- catch(e){keepSession(null);showAuth();err.textContent=mode==='signup'?'تعذّر إنشاء الحساب أو الدخول: '+e.message:'تعذّر تسجيل الدخول. تحقق من الاسم وكلمة المرور.';}finally{buttons.forEach(b=>b.disabled=false);}
+ catch(e){keepSession(null);showAuth();err.textContent=mode==='signup'?'تعذّر إنشاء الحساب أو الدخول: '+e.message:'اسم المستخدم أو كلمة المرور غير صحيحة. إذا لم تنشئ حسابًا من قبل، اختر «حساب جديد».';}finally{buttons.forEach(b=>b.disabled=false);}
 });
 $('#logout').addEventListener('click',async()=>{if(saving){toast('انتظر اكتمال الحفظ');return}if(dirty){await flush();if(dirty){toast('لم تحفظ التغييرات. صدّر نسخة احتياطية قبل الخروج.');return}}try{await request('/auth/v1/logout',{method:'POST'},true)}catch(_){}keepSession(null);showAuth();});
 $('#sync').addEventListener('click',()=>{if(dirty&&!blocked)flush()});
