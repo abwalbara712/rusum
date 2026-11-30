@@ -35,7 +35,7 @@ h1,h2,h3,p{margin:0}
 .brand{display:flex;flex-direction:column;min-width:0;flex:1 1 220px}
 .brand h1{font-family:var(--f-display);font-weight:700;font-size:44px;line-height:1.1;color:var(--accent);letter-spacing:.01em}
 .brand p{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
-.top .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.top .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.top .primary-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;flex-basis:100%}.top .primary-actions .btn{width:100%;min-width:0;justify-content:center;text-align:center;white-space:normal;line-height:1.35;padding:10px 4px;min-height:44px}.top .sync{margin-inline-start:auto}.allocation-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.allocation-totals>div{border:1px solid var(--line);border-radius:10px;padding:10px 6px;display:grid;gap:5px;text-align:center;min-width:0}.allocation-totals b{font-size:clamp(16px,4vw,23px);overflow-wrap:anywhere}.allocation-totals small{font-size:12px}.allocation-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0}.allocation-table th,.allocation-table td{padding:9px 4px;text-align:start;border-bottom:1px solid var(--line);overflow-wrap:anywhere;font-size:13px}.allocation-table th:first-child{width:34%}.allocation-table td:not(:first-child),.allocation-table th:not(:first-child){text-align:center}.allocation-table .negative{color:#a12727;font-weight:700}.allocation-inputs{display:grid;gap:8px}.allocation-inputs .field{margin:0}.allocation-inputs input{width:100%;min-width:0}.allocation-inputs label{overflow-wrap:anywhere}.allocation-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.allocation-actions .btn{justify-content:center}
 .sync{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface)}
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .sync.warn i{background:var(--gold)} .sync.err i{background:var(--bad)}
@@ -168,12 +168,7 @@ h1,h2,h3,p{margin:0}
 <div id="app" class="wrap" hidden>
   <header class="top">
     <div class="brand"><h1>رسوم</h1><p id="sub"></p></div>
-    <div class="tools">
-      <span class="sync" id="sync"><i></i><span>جارٍ التحميل</span></span>
-      
-      <button class="btn pri" data-act="add">إضافة طالب</button><button class="btn" data-act="other-add">إضافة إيراد آخر</button><button class="btn danger" data-act="expense-add">تسجيل مصروف</button>
-      <button class="btn" data-act="settings">الإعدادات</button><button class="btn" id="lock-session">قفل PIN</button><button class="btn" id="logout">تسجيل الخروج</button>
-    </div>
+    <span class="sync" id="sync"><i></i><span>جارٍ التحميل</span></span><div class="tools primary-actions" aria-label="الإجراءات الرئيسية"><button class="btn pri" data-act="add">إضافة طالب</button><button class="btn danger" data-act="expense-add">تسجيل مصروف</button><button class="btn" data-act="settings">الإعدادات</button></div>
   </header>
   <section id="summary" aria-label="ملخص الرسوم"></section>
   <div id="banner"></div>
@@ -203,7 +198,7 @@ const hij=iso=>iso?strip(fH.format(toDate(iso)))+' هـ':'';
 const gre=iso=>iso?strip(fG.format(toDate(iso)))+' م':'';
 const daysBetween=(a,b)=>Math.round((toDate(b)-toDate(a))/864e5);
 
-function defaults(){return{v:5,seq:0,sample:false,students:[],otherIncome:[],expenses:[],monthSettings:{},settings:{teacher:'',fee:150}}}
+function defaults(){return{v:6,seq:0,sample:false,students:[],otherIncome:[],expenses:[],monthSettings:{},settings:{teacher:'',fee:150}}}
 function normalize(d){
  const b=defaults();if(!d||typeof d!=='object')return b;
  const old=d.settings||{},legacyFee=Number.isFinite(+old.fee)?Math.max(0,+old.fee):150;
@@ -213,7 +208,7 @@ function normalize(d){
  const expenses=Array.isArray(d.expenses)?d.expenses.filter(p=>p&&Number.isFinite(+p.amt)&&+p.amt>0).map(p=>({id:String(p.id||uid()),title:String(p.title||''),category:String(p.category||'أخرى'),amt:+p.amt,date:String(p.date||''),month:cleanMonth(p),recipient:String(p.recipient||''),method:String(p.method||''),reference:String(p.reference||''),note:String(p.note||'')})):[];
  const raw=Array.isArray(d.students)?d.students:[];
  const months=[...new Set([isoToday().slice(0,7),...income.map(p=>p.month),...expenses.map(p=>p.month),...raw.filter(Boolean).flatMap(x=>(Array.isArray(x.payments)?x.payments:[]).filter(Boolean).map(cleanMonth))])];
- const ms={};for(const [k,v] of Object.entries(d.monthSettings||{})){if(validMonth(k)&&v&&Number.isFinite(+v.fee))ms[k]={fee:Math.max(0,+v.fee),budget:v.budget!=null&&v.budget!==''&&Number.isFinite(+v.budget)&&+v.budget>=0?+v.budget:null}}
+ const ms={};for(const [k,v] of Object.entries(d.monthSettings||{})){if(validMonth(k)&&v&&Number.isFinite(+v.fee))ms[k]={fee:Math.max(0,+v.fee),budget:v.budget!=null&&v.budget!==''&&Number.isFinite(+v.budget)&&+v.budget>=0?+v.budget:null,allocations:normalizeAllocations(v.allocations)}}
  const students=[];
  for(const x of raw){
   if(!x||typeof x!=='object')continue;
@@ -225,7 +220,7 @@ function normalize(d){
    students.push({id:validMonth(x.month)&&x.month===m&&/^[a-zA-Z0-9_-]+$/.test(String(x.id||''))?String(x.id):uid(),month:m,name:String(x.name||''),note:String(x.note||''),fee,exempt:!!x.exempt,payments:ps.filter(p=>p.month===m),demo:!!x.demo||!!d.sample&&/^طالب تجريبي/.test(String(x.name||''))});
   }
  }
- return{v:5,seq:+d.seq||0,sample:students.some(x=>x.demo),students,otherIncome:income,expenses,monthSettings:ms,settings:{teacher:String(old.teacher||''),fee:legacyFee}};
+ return{v:6,seq:+d.seq||0,sample:students.some(x=>x.demo),students,otherIncome:income,expenses,monthSettings:ms,settings:{teacher:String(old.teacher||''),fee:legacyFee}};
 }
 let S=defaults(), ui={q:'',f:'all',month:isoToday().slice(0,7)};
 let calendarMonth=isoToday().slice(0,7),pendingMonth=null;
@@ -288,11 +283,13 @@ function calc(s,m=ui.month){
 const EXP_CATEGORIES=['أنشطة ورحلات','جوائز وتحفيز','ضيافة وإعاشة','مستلزمات تعليمية','نقل ومواصلات','صيانة وتجهيزات','أخرى'];
 const EXP_METHODS=['نقدًا','تحويل بنكي','بطاقة','أخرى'];
 const money=v=>Math.round((v+Math.sign(v)*Number.EPSILON)*100)/100;
+function normalizeAllocations(items){const map=new Map();if(Array.isArray(items))for(const p of items){if(!p||typeof p.category!=='string')continue;const category=p.category.trim().slice(0,80),amt=Number(p.amt);if(category&&p.amt!==''&&p.amt!=null&&Number.isFinite(amt)&&amt>=0&&amt<=1e12)map.set(category,money(amt))}return [...map].map(([category,amt])=>({category,amt}));}
+function allocationStats(m,income,spent,categories){const plan=normalizeAllocations(S.monthSettings[m]?.allocations),byCategory=new Map(categories),keys=[...new Set([...plan.map(p=>p.category),...byCategory.keys()])],amounts=new Map(plan.map(p=>[p.category,p.amt]));const rows=keys.map(category=>{const assigned=amounts.has(category)?amounts.get(category):null,used=byCategory.get(category)||0;return{category,assigned,used,left:assigned===null?null:money(assigned-used)}});const allocated=money(plan.reduce((a,p)=>a+p.amt,0)),reserved=money(rows.reduce((a,p)=>a+Math.max(0,p.left??0),0));return{rows,allocated,reserved,unallocated:money(income-allocated),free:money(income-spent-reserved)};}
 function monthTotals(m){
  const all=monthStudents(m).map(s=>({s,c:calc(s,m)})),extra=S.otherIncome.filter(p=>payMonth(p)===m),expenses=S.expenses.filter(p=>payMonth(p)===m);
  const fee=money(all.reduce((a,x)=>a+x.c.paid,0)),other=money(extra.reduce((a,p)=>a+(+p.amt||0),0)),spent=money(expenses.reduce((a,p)=>a+(+p.amt||0),0)),income=money(fee+other);
  const categories=new Map();expenses.forEach(p=>categories.set(p.category,money((categories.get(p.category)||0)+p.amt)));
- return{all,extra,expenses,fee,other,income,spent,balance:money(income-spent),expected:money(all.reduce((a,x)=>a+x.c.total,0)),remaining:money(all.reduce((a,x)=>a+x.c.rem,0)),categories:[...categories].sort((a,b)=>b[1]-a[1]),budget:S.monthSettings[m]?.budget??null};
+ return{all,extra,expenses,fee,other,income,spent,balance:money(income-spent),expected:money(all.reduce((a,x)=>a+x.c.total,0)),remaining:money(all.reduce((a,x)=>a+x.c.rem,0)),categories:[...categories].sort((a,b)=>b[1]-a[1]),budget:S.monthSettings[m]?.budget??null,allocation:allocationStats(m,income,spent,categories)};
 }
 function copyRoster(source,target){if(source===target||monthStudents(target).length)return 0;const rows=monthStudents(source).filter(s=>!s.demo);if(!rows.length)return 0;ensureMonth(target);S.students.push(...rows.map(s=>({id:uid(),month:target,name:s.name,note:s.note,fee:s.fee,exempt:s.exempt,payments:[],demo:false})));return rows.length;}
 
@@ -324,11 +321,19 @@ function render(){
  <div class="meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div></div>
  <div class="dead"><span class="lab">الأشهر المسجلة</span>${months.map(k=>{const t=monthTotals(k);return `<button class="btn" style="width:100%;margin:3px 0;justify-content:space-between" data-act="month" data-month="${k}" aria-pressed="${k===m}"><span>${esc(monthLabel(k))}</span><b>الرصيد ${n(t.balance)}</b></button>`}).join('')}</div></div>
  <div class="dead" style="margin-top:12px"><div class="btns"><b>الإيرادات الأخرى – ${esc(monthLabel(m))}</b><button class="btn pri sm" data-act="other-add">إضافة مبلغ</button><button class="btn sm" data-act="export-income">تصدير دخل الشهر</button></div>
- ${T.extra.length?T.extra.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(p=>`<div class="mrow"><div><b>${esc(p.title||'إيراد آخر')}</b><br><small>${esc(p.date||'')}${p.note?' · '+esc(p.note):''}</small></div><span class="mc">${n(p.amt)} ${cur}</span><button class="btn sm" data-act="other-edit" data-pid="${esc(p.id)}">تعديل</button><button class="btn sm danger" data-act="other-delete" data-pid="${esc(p.id)}">حذف</button></div>`).join(''):'<p class="note">لا توجد إيرادات أخرى لهذا الشهر.</p>'}</div>${expenseSection(T,m)}`;
+ ${T.extra.length?T.extra.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(p=>`<div class="mrow"><div><b>${esc(p.title||'إيراد آخر')}</b><br><small>${esc(p.date||'')}${p.note?' · '+esc(p.note):''}</small></div><span class="mc">${n(p.amt)} ${cur}</span><button class="btn sm" data-act="other-edit" data-pid="${esc(p.id)}">تعديل</button><button class="btn sm danger" data-act="other-delete" data-pid="${esc(p.id)}">حذف</button></div>`).join(''):'<p class="note">لا توجد إيرادات أخرى لهذا الشهر.</p>'}</div>${allocationSection(T,m)}${expenseSection(T,m)}`;
  $('#banner').innerHTML=monthStudents().some(x=>x.demo)?'<div class="banner"><span>هذه بيانات تجريبية.</span><button class="btn sm danger" data-act="clear-sample">حذف البيانات التجريبية</button></div>':'';
  const F=[['all','الكل',all.length],['none','لم يسلّم',cnt.none],['part','جزئي',cnt.part],['done','سدّد',cnt.done],['exempt','مستثنى',cnt.exempt]];
  $('#bar').innerHTML=`<input class="search" id="q" type="search" placeholder="ابحث باسم الطالب" value="${esc(ui.q)}" aria-label="بحث"><div class="filters">${F.map(x=>`<button data-act="filter" data-f="${x[0]}" aria-pressed="${ui.f===x[0]}">${x[1]}<b>${x[2]}</b></button>`).join('')}</div>`;
  renderList();
+}
+function allocationSection(T,m){const A=T.allocation;
+ return `<section class="dead" style="margin-top:12px" aria-label="تقسيم المبالغ"><div class="btns"><b>تقسيم المبالغ – ${esc(monthLabel(m))}</b><button class="btn pri sm" data-act="allocations">تحديد المخصصات</button></div>
+ <p class="note">قسّم دخل الشهر إلى بنود. التخصيص حجز تخطيطي وليس مصروفًا، ولا يخصم من الرصيد الفعلي إلا عند تسجيل مصروف.</p>
+ <div class="allocation-totals"><div><small>إجمالي المخصصات</small><b>${n(A.allocated)}</b></div><div><small>المتبقي المحجوز للبنود</small><b>${n(A.reserved)}</b></div><div><small>رصيد حر بعد الحجز</small><b class="${A.free<0?'expense-amount':''}">${n(A.free)}</b></div></div>
+ ${A.unallocated<0?'<p class="finance-warning">المخصصات تتجاوز الدخل المحصل بمقدار '+n(-A.unallocated)+'.</p>':''}${A.free<0?'<p class="finance-warning">الرصيد الحالي لا يكفي لتغطية جميع المبالغ المحجوزة.</p>':''}${T.budget!==null&&A.allocated>T.budget?'<p class="finance-warning">إجمالي المخصصات يتجاوز ميزانية الصرف.</p>':''}
+ ${A.rows.length?`<table class="allocation-table"><thead><tr><th>البند</th><th>المخصص</th><th>المصروف</th><th>المتبقي</th></tr></thead><tbody>${A.rows.map(p=>`<tr><td>${esc(p.category)}</td><td>${p.assigned===null?'—':n(p.assigned)}</td><td>${n(p.used)}</td><td class="${p.left!==null&&p.left<0?'negative':''}">${p.left===null?'غير مخصص':n(p.left)}</td></tr>`).join('')}</tbody></table>`: '<p class="note">لم تضف مخصصات لهذا الشهر بعد.</p>'}
+ </section>`;
 }
 function expenseSection(T,m){
  const budget=T.budget,over=budget!==null&&T.spent>budget;
@@ -409,7 +414,7 @@ function otherForm(p){
  <p id="o-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ الإيراد</button></div></form>`);
 }
 function expenseForm(p){
- const m=ui.month,categories=[...new Set([...EXP_CATEGORIES,...(p?.category?[p.category]:[])])],methods=[...new Set([...EXP_METHODS,...(p?.method?[p.method]:[])])];
+ const m=ui.month,categories=[...new Set([...EXP_CATEGORIES,...normalizeAllocations(S.monthSettings[m]?.allocations).map(x=>x.category),...monthTotals(m).categories.map(x=>x[0]),...(p?.category?[p.category]:[])])],methods=[...new Set([...EXP_METHODS,...(p?.method?[p.method]:[])])];
  openModal(p?'تعديل مصروف':'تسجيل مصروف',`<form id="f-expense" data-pid="${esc(p?.id||'')}" data-month="${esc(m)}" style="display:contents">
  <p class="note">الشهر: ${esc(monthLabel(m))} · الرصيد الحالي: ${n(monthTotals(m).balance)}</p>
  ${fld('e-title','بند الصرف / في ماذا صرف المبلغ؟',p?.title||'',{req:1,ph:'مثال: شراء جوائز للطلاب'})}
@@ -421,6 +426,12 @@ function expenseForm(p){
  ${fld('e-note','ملاحظات (اختياري)',p?.note||'')}
  <p id="e-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ المصروف</button></div></form>`);
 }
+function allocationForm(){
+ const m=ui.month,T=monthTotals(m),plan=new Map(normalizeAllocations(S.monthSettings[m]?.allocations).map(p=>[p.category,p.amt])),keys=[...new Set([...EXP_CATEGORIES,...plan.keys(),...T.categories.map(x=>x[0])])];
+ openModal('تقسيم مبالغ '+monthLabel(m),`<form id="f-allocations" data-month="${esc(m)}" style="display:contents"><p class="note">الدخل المحصل: ${n(T.income)} · الرصيد الحالي: ${n(T.balance)}. اترك أي بند فارغًا لإلغاء تخصيصه. يمكنك التخطيط قبل تحصيل كامل الدخل.</p><div class="allocation-inputs" id="allocation-inputs">${keys.map(k=>allocationInput(k,plan.get(k))).join('')}</div>
+ <div class="two">${fld('new-allocation','اسم بند جديد','',{ph:'مثال: هدايا'})}<div class="field"><label>&nbsp;</label><button class="btn" type="button" data-act="allocation-new">إضافة بند</button></div></div><p id="allocation-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ التقسيم</button></div></form>`,true);
+}
+function allocationInput(k,value){return `<div class="field"><label>${esc(k)}<input data-allocation="${esc(k)}" inputmode="decimal" type="text" autocomplete="off" placeholder="غير مخصص" value="${value==null?'':esc(value)}"></label></div>`}
 function budgetForm(){openModal('ميزانية '+monthLabel(ui.month),`<form id="f-budget" data-month="${esc(ui.month)}" style="display:contents">${fld('budget-amt','الحد المخطط للصرف',monthTotals(ui.month).budget??'',{inputmode:'decimal',hint:'اتركه فارغًا لإلغاء الميزانية. لا يمنعك التنبيه من تسجيل الصرف الفعلي.'})}<p id="budget-err" role="alert" style="color:var(--bad)"></p><button class="btn pri" type="submit">حفظ الميزانية</button></form>`)}
 function updDates(inp,out){const v=$('#'+inp)&&$('#'+inp).value,o=$('#'+out);if(o)o.innerHTML=v?'<span><b>هـ</b> '+esc(hij(v))+'</span><span><b>م</b> '+esc(gre(v))+'</span>':''}
 
@@ -483,7 +494,7 @@ function settingsModal(){
  <p class="note">تعديل رسوم هذا الشهر لا يغيّر رسوم الأشهر الأخرى.</p>
  <div class="btns"><button class="btn pri" type="submit">حفظ الإعدادات</button></div></form>
  <hr style="border:0;border-top:1px solid var(--line);width:100%">
- <h3>التقارير والنسخ الاحتياطي</h3>
+ <h3>الحساب والحماية</h3><div class="allocation-actions"><button class="btn" data-act="lock-session">قفل PIN</button><button class="btn danger" data-act="logout">تسجيل الخروج</button></div><hr style="border:0;border-top:1px solid var(--line);width:100%"><h3>التقارير والنسخ الاحتياطي</h3>
  <div class="btns"><button class="btn" data-act="export-csv">تصدير كشف الشهر (CSV)</button><button class="btn" data-act="export-finance">تصدير التقرير المالي (CSV)</button><button class="btn" data-act="export-json">نسخة احتياطية لجميع الأشهر (JSON)</button><label class="btn" for="imp" style="cursor:pointer">استيراد نسخة</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
  <div class="btns"><button class="btn" data-act="bulk-add">لصق قائمة طلاب</button></div><p class="note" id="imp-msg"></p>`,true);
 }
@@ -510,7 +521,7 @@ function financeCsv(){
  T.extra.forEach(p=>rows.push([m,'إيراد آخر',p.title,'أخرى',p.amt,'',p.date,'','','',p.note]));
  T.expenses.forEach(p=>rows.push([m,'مصروف',p.title,p.category,'',p.amt,p.date,p.recipient,p.method,p.reference,p.note]));
  rows.splice(1,rows.length-1,...rows.slice(1).sort((a,b)=>String(a[6]).localeCompare(String(b[6]))));
- rows.push([],['الإجماليات','','','',T.income,T.spent],['الرصيد الصافي',T.balance],['ميزانية الصرف',T.budget??'غير محددة']);
+ rows.push([],['الإجماليات','','','',T.income,T.spent],['الرصيد الصافي',T.balance],['ميزانية الصرف',T.budget??'غير محددة'],[],['تقسيم المبالغ','المخصص','المصروف','المتبقي'],...T.allocation.rows.map(p=>[p.category,p.assigned??'',p.used,p.left??'']),['إجمالي المخصصات',T.allocation.allocated],['الرصيد الحر بعد الحجز',T.allocation.free]);
  return '\uFEFF'+rows.map(r=>r.map(csvSafe).join(',')).join('\r\n');
 }
 function incomeCsv(){
@@ -539,6 +550,10 @@ document.addEventListener('click',async e=>{
     case 'expense-edit':{const p=S.expenses.find(x=>x.id===el.dataset.pid&&x.month===ui.month);if(p)expenseForm(p)}break;
     case 'expense-delete':{const p=S.expenses.find(x=>x.id===el.dataset.pid&&x.month===ui.month);if(p&&confirm('حذف المصروف: '+p.title+' ('+n(p.amt)+')؟')){S.expenses=S.expenses.filter(x=>x!==p);persist();render();toast('تم حذف المصروف')}}break;
     case 'budget':budgetForm();break;
+    case 'lock-session':await lockNow();break;
+    case 'logout':await signOut();break;
+    case 'allocations':allocationForm();break;
+    case 'allocation-new':{const k=$('#new-allocation').value.trim().slice(0,80),root=$('#allocation-inputs');if(!k){$('#allocation-err').textContent='أدخل اسم البند';break}if([...root.querySelectorAll('[data-allocation]')].some(x=>x.dataset.allocation===k)){$('#allocation-err').textContent='البند موجود بالفعل';break}root.insertAdjacentHTML('beforeend',allocationInput(k,null));$('#new-allocation').value='';$('#allocation-err').textContent='';root.lastElementChild.querySelector('input').focus();}break;
     case 'export-finance':saveFile('التقرير-المالي-'+ui.month+'.csv',financeCsv());break;
     case 'other-edit':{const p=S.otherIncome.find(x=>x.id===el.dataset.pid);if(p)otherForm(p)}break;
     case 'other-delete':if(confirm('هل تريد حذف هذا الإيراد؟')){S.otherIncome=S.otherIncome.filter(x=>x.id!==el.dataset.pid);persist();render()}break;
@@ -610,6 +625,10 @@ document.addEventListener('submit',async e=>{
     const i=S.expenses.findIndex(x=>x.id===data.id&&x.month===month);if(f.dataset.pid&&i<0){$('#e-err').textContent='المصروف غير موجود';return}
     ensureMonth(month);if(i>=0)S.expenses[i]=data;else S.expenses.push(data);
     persist();closeModal();render();toast('تم حفظ المصروف');
+  }else if(f.id==='f-allocations'){
+    if(f.dataset.month!==ui.month)return;
+    const entries=[];for(const el of f.querySelectorAll('[data-allocation]')){const raw=toLat(el.value).replace(/[٫,]/g,'.').trim();if(!raw)continue;const amt=money(+raw);if(!Number.isFinite(amt)||amt<0||amt>1e12){$('#allocation-err').textContent='أدخل مبلغًا صحيحًا غير سالب للبند: '+el.dataset.allocation;return}entries.push({category:el.dataset.allocation,amt});}
+    ensureMonth();S.monthSettings[ui.month].allocations=normalizeAllocations(entries);persist();closeModal();render();toast('تم حفظ تقسيم المبالغ');
   }else if(f.id==='f-budget'){
     const raw=toLat($('#budget-amt').value).replace(/[٫,]/g,'.').trim(),amt=raw===''?null:money(+raw);
     if(f.dataset.month!==ui.month||amt!==null&&(!Number.isFinite(amt)||amt<0)){$('#budget-err').textContent='أدخل مبلغًا صحيحًا أو اتركه فارغًا';return}
@@ -656,7 +675,7 @@ $('#pin-form').addEventListener('submit',async e=>{
 async function safeToLeave(){if(saving||refreshing)return false;if(dirty){await flush();if(dirty||saving)return false}return true}
 async function lockNow(){if(locking||!session||$('#app').hidden)return;locking=true;try{if(!await safeToLeave()){toast('لم يكتمل الحفظ. أعد المحاولة بعد حفظ البيانات.');return}if(!$('#modal').hidden){closeModal()}session=null;vaultKey=null;vaultSalt=null;showPin('unlock');}finally{locking=false;}}
 async function signOut(){if(locking||authBusy||pinBusy)return;locking=true;try{if(!$('#app').hidden&&!await safeToLeave()){toast('لم يكتمل الحفظ. صدّر نسخة قبل الخروج.');return}try{if(session)await request('/auth/v1/logout?scope=local',{method:'POST'},true)}catch(_){}clearVault();showAuth();setAuthMode('login');$('#auth-user').value='';}finally{locking=false;}}
-$('#lock-session').addEventListener('click',lockNow);$('#logout').addEventListener('click',signOut);$('#pin-logout').addEventListener('click',signOut);
+$('#pin-logout').addEventListener('click',signOut);
 $('#sync').addEventListener('click',()=>{if(dirty&&!blocked)flush()});
 for(const event of ['pointerdown','keydown','touchstart','input'])document.addEventListener(event,()=>{if(!$('#app').hidden)lastActivity=Date.now()},{passive:true});
 setInterval(()=>{if(!$('#app').hidden&&Date.now()-lastActivity>=300000)lockNow();else checkCalendar()},15000);
