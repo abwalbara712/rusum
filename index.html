@@ -228,26 +228,32 @@ let calendarMonth=isoToday().slice(0,7),pendingMonth=null;
 /* ---------- storage ---------- */
 const BASE='https://amgiblnhemvhgivldvpc.supabase.co', KEY='sb_publishable_i6YTmwgbbWQw-szGQV4GGQ_A5SCtG77';
 let session=null,revision=0,saveTimer=null,saving=false,dirty=false,blocked=false,refreshing=null;
-const tokenKey='rusum:pin-v1',legacyTokenKey='rusum:auth:v2';
-let vaultKey=null,vaultSalt=null,pinMode='setup',lastActivity=Date.now(),locking=false,authBusy=false,pinBusy=false;
+const tokenKey='rusum:pin-v2',oldPinKey='rusum:pin-v1',legacyTokenKey='rusum:auth:v2';
+let vaultKey=null,vaultSalt=null,vaultId=null,pinMode='setup',lastActivity=Date.now(),locking=false,authBusy=false,pinBusy=false;
 const bytesToB64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
 const b64ToBytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
-function readVault(){try{const v=JSON.parse(sessionStorage.getItem(tokenKey)||'null');return v&&v.salt&&v.iv&&v.data?v:null}catch(_){return null}}
-function clearVault(){session=null;vaultKey=null;vaultSalt=null;try{sessionStorage.removeItem(tokenKey);sessionStorage.removeItem(legacyTokenKey)}catch(_){}}
+function parseVault(raw){try{const v=JSON.parse(raw||'null');return v&&typeof v.salt==='string'&&typeof v.iv==='string'&&typeof v.data==='string'?v:null}catch(_){return null}}
+function persistentVault(){try{return parseVault(localStorage.getItem(tokenKey))}catch(_){return null}}
+function readVault(){const v=persistentVault();if(v)return v;try{return parseVault(sessionStorage.getItem(oldPinKey))}catch(_){return null}}
+function forgetLegacy(){try{sessionStorage.removeItem(oldPinKey);sessionStorage.removeItem(legacyTokenKey)}catch(_){}}
+function clearVault(){session=null;vaultKey=null;vaultSalt=null;vaultId=null;try{localStorage.removeItem(tokenKey)}catch(_){}forgetLegacy()}
+function assertVault(){if(vaultId&&persistentVault()?.id!==vaultId)throw Object.assign(Error('تم إنهاء الجلسة'),{status:401})}
 async function derivePinKey(pin,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function sealSession(){if(!session||!vaultKey||!vaultSalt)return;const iv=crypto.getRandomValues(new Uint8Array(12));const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,new TextEncoder().encode(JSON.stringify(session)));sessionStorage.setItem(tokenKey,JSON.stringify({salt:bytesToB64(vaultSalt),iv:bytesToB64(iv),data:bytesToB64(data),tries:0}));}
-async function openVault(v,pin){const salt=b64ToBytes(v.salt),key=await derivePinKey(pin,salt),raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(v.iv)},key,b64ToBytes(v.data));const value=JSON.parse(new TextDecoder().decode(raw));if(!value?.access_token||!value?.refresh_token||!value?.user?.id)throw Error('invalid session');vaultKey=key;vaultSalt=salt;session=value;}
+async function sealSession(){if(!session||!vaultKey||!vaultSalt)throw Error('الجلسة غير جاهزة');const oldId=vaultId;assertVault();const iv=crypto.getRandomValues(new Uint8Array(12)),id=oldId||crypto.randomUUID();const value={access_token:session.access_token,refresh_token:session.refresh_token,expires_at:session.expires_at,user:{id:session.user.id}};const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,new TextEncoder().encode(JSON.stringify(value)));if(oldId){if(vaultId!==oldId)throw Error('تم إنهاء الجلسة');assertVault()}else if(persistentVault())throw Error('توجد جلسة أخرى');localStorage.setItem(tokenKey,JSON.stringify({id,salt:bytesToB64(vaultSalt),iv:bytesToB64(iv),data:bytesToB64(data),tries:0}));vaultId=id;forgetLegacy();}
+async function decryptVault(v,key){const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(v.iv)},key,b64ToBytes(v.data)),value=JSON.parse(new TextDecoder().decode(raw));if(!value?.access_token||!value?.refresh_token||!value?.user?.id)throw Error('invalid session');return value}
+async function openVault(v,pin){const salt=b64ToBytes(v.salt),key=await derivePinKey(pin,salt),value=await decryptVault(v,key);if(v.id&&persistentVault()?.id!==v.id)throw Error('session changed');vaultKey=key;vaultSalt=salt;vaultId=v.id||null;session=value;}
+function recordPinFailure(v){const latest=v.id?persistentVault():readVault();if(!latest||latest.data!==v.data)return null;latest.tries=(+latest.tries||0)+1;if(latest.tries>=5){clearVault();return 0}if(v.id)localStorage.setItem(tokenKey,JSON.stringify(latest));else sessionStorage.setItem(oldPinKey,JSON.stringify(latest));return 5-latest.tries;}
 
 async function request(path,opts={},auth=false){
  const h={apikey:KEY,'Content-Type':'application/json',...(opts.headers||{})};
- if(auth){if(!session)throw Error('سجّل الدخول');if(session.expires_at<=Date.now()/1000+60)await refreshSession();h.Authorization='Bearer '+session.access_token}
+ if(auth){if(!session)throw Object.assign(Error('سجّل الدخول'),{status:401});assertVault();if(session.expires_at<=Date.now()/1000+60)await refreshSession();assertVault();h.Authorization='Bearer '+session.access_token}
  const res=await fetch(BASE+path,{...opts,headers:h,cache:'no-store'});
  let body=null;try{body=await res.json()}catch(_){}
- if(!res.ok)throw Error(body?.error_description||body?.msg||body?.message||body?.error||('HTTP '+res.status));
+ if(!res.ok)throw Object.assign(Error(body?.error_description||body?.msg||body?.message||body?.error||('HTTP '+res.status)),{status:res.status});
  return body;
 }
 async function acceptSession(data){if(!data?.access_token||!data?.user?.id)throw Error('تعذّر تسجيل الدخول');session={...data,expires_at:data.expires_at||Math.floor(Date.now()/1000)+(data.expires_in||3600)};if(vaultKey)await sealSession();}
-async function refreshSession(){if(refreshing)return refreshing;refreshing=(async()=>{if(!session?.refresh_token)throw Error('انتهت الجلسة');await acceptSession(await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}));})();try{await refreshing}finally{refreshing=null}}
+async function refreshSession(){if(refreshing)return refreshing;const work=async()=>{if(!session?.refresh_token||!vaultKey)throw Object.assign(Error('انتهت الجلسة'),{status:401});assertVault();const latest=persistentVault();if(latest?.id===vaultId){const updated=await decryptVault(latest,vaultKey);if(updated.user.id!==session.user.id)throw Object.assign(Error('تغير الحساب'),{status:401});session=updated;}if(session.expires_at>Date.now()/1000+60)return;const id=vaultId;const data=await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});if(vaultId!==id||persistentVault()?.id!==id)throw Object.assign(Error('تم إنهاء الجلسة'),{status:401});await acceptSession(data);};refreshing=navigator.locks?.request?navigator.locks.request('rusum-auth-refresh',work):work();try{await refreshing}finally{refreshing=null}}
 function setSync(k){const el=$('#sync');if(!el)return;const m={saving:['جارٍ الحفظ',''],saved:['محفوظ سحابيًا',''],error:['تعذّر الحفظ — اضغط لإعادة المحاولة','err'],load:['جارٍ التحميل',''],conflict:['تعارض مع جهاز آخر — صدّر نسخة قبل إعادة التحميل','err']}[k];el.className='sync '+m[1];el.lastElementChild.textContent=m[0];}
 function persist(){if(!session)return;dirty=true;setSync(blocked?'conflict':'saving');clearTimeout(saveTimer);saveTimer=setTimeout(flush,250)}
 async function flush(){
@@ -262,7 +268,7 @@ async function flush(){
  }catch(e){dirty=true;setSync(blocked?'conflict':'error');saving=false;return}
  saving=false;if(dirty)flush();
 }
-async function loadState(){setSync('load');const rows=await request('/rest/v1/rusum_state?user_id=eq.'+encodeURIComponent(session.user.id)+'&select=state,revision',{},true);S=rows?.length?normalize(rows[0].state):defaults();revision=rows?.[0]?.revision||0;dirty=false;blocked=false;render();setSync('saved');$('#auth-screen').hidden=true;$('#pin-screen').hidden=true;$('#app').hidden=false;lastActivity=Date.now();}
+async function loadState(){setSync('load');const rows=await request('/rest/v1/rusum_state?user_id=eq.'+encodeURIComponent(session.user.id)+'&select=state,revision',{},true);assertVault();S=rows?.length?normalize(rows[0].state):defaults();revision=rows?.[0]?.revision||0;dirty=false;blocked=false;render();setSync('saved');$('#auth-screen').hidden=true;$('#pin-screen').hidden=true;$('#app').hidden=false;lastActivity=Date.now();}
 
 /* ---------- calculations ---------- */
 const monthName=new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{month:'long',year:'numeric'});
@@ -649,10 +655,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden
 /* ---------- boot ---------- */
 function wipeView(){S=defaults();ui.month=isoToday().slice(0,7);calendarMonth=ui.month;ui.q='';ui.f='all';revision=0;dirty=false;blocked=false;clearTimeout(saveTimer);closeModal();curReceipt=null;for(const id of ['summary','list','bar','banner','sub'])$('#'+id).textContent='';$('#app').hidden=true;$('#toast').hidden=true;}
 function showAuth(){wipeView();$('#pin-screen').hidden=true;$('#auth-screen').hidden=false;$('#auth-pass').value='';}
-function showPin(mode){wipeView();pinMode=mode;$('#auth-screen').hidden=true;$('#pin-screen').hidden=false;$('#pin-code').value='';$('#pin-confirm').value='';$('#pin-confirm-field').hidden=mode!=='setup';$('#pin-confirm').required=mode==='setup';$('#pin-help').textContent=mode==='setup'?'اختر رمزًا من 6 أرقام لقفل هذه الجلسة على هذا الجهاز.':'أدخل رمز PIN لفتح الجلسة. إذا نسيته، سجّل الدخول بكلمة المرور.';$('#pin-submit').textContent=mode==='setup'?'حفظ الرمز والدخول':'فتح الموقع';$('#pin-err').textContent='';}
-let authMode='signup';
+function showPin(mode){wipeView();pinMode=mode;$('#auth-screen').hidden=true;$('#pin-screen').hidden=false;$('#pin-code').value='';$('#pin-confirm').value='';$('#pin-confirm-field').hidden=mode!=='setup';$('#pin-confirm').required=mode==='setup';$('#pin-help').textContent=mode==='setup'?'اختر رمزًا من 6 أرقام للدخول السريع من هذا المتصفح حتى بعد إغلاقه.':'أدخل رمز PIN للدخول. لا تحتاج إلى اسم المستخدم وكلمة المرور ما دامت الجلسة محفوظة. إذا نسيته اختر تسجيل الخروج.';$('#pin-submit').textContent=mode==='setup'?'حفظ الرمز والدخول':'فتح الموقع';$('#pin-err').textContent='';}
+let authMode='login';
 function setAuthMode(mode){authMode=mode;$('#mode-signup').setAttribute('aria-pressed',String(mode==='signup'));$('#mode-login').setAttribute('aria-pressed',String(mode==='login'));$('#auth-submit').textContent=mode==='signup'?'إنشاء الحساب والدخول':'تسجيل الدخول';$('#auth-pass').autocomplete=mode==='signup'?'new-password':'current-password';$('#auth-err').textContent='';}
-$('#mode-signup').addEventListener('click',()=>setAuthMode('signup'));$('#mode-login').addEventListener('click',()=>setAuthMode('login'));setAuthMode('signup');
+$('#mode-signup').addEventListener('click',()=>setAuthMode('signup'));$('#mode-login').addEventListener('click',()=>setAuthMode('login'));setAuthMode('login');
 $('#auth-form').addEventListener('submit',async e=>{e.preventDefault();e.stopImmediatePropagation();if(authBusy)return;const mode=authMode,u=$('#auth-user').value.trim().toLowerCase(),p=$('#auth-pass').value,err=$('#auth-err'),buttons=$('#auth-form').querySelectorAll('button');err.textContent='';
  if(!/^[a-z0-9_]{3,30}$/.test(u)||p.length<10||p.length>72){err.textContent='اسم المستخدم 3–30 حرفًا إنجليزيًا أو رقمًا أو _، وكلمة المرور من 10 إلى 72 حرفًا';return}
  authBusy=true;buttons.forEach(b=>b.disabled=true);
@@ -667,13 +673,13 @@ $('#pin-form').addEventListener('submit',async e=>{
  pinBusy=true;const buttons=$('#pin-form').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
  try{
   if(mode==='setup'){if(!session)throw Error('no session');vaultSalt=crypto.getRandomValues(new Uint8Array(16));vaultKey=await derivePinKey(pin,vaultSalt);await sealSession();}
-  else {const v=readVault();if(!v)throw Error('no vault');try{await openVault(v,pin)}catch(_){v.tries=(+v.tries||0)+1;if(v.tries>=5){clearVault();showAuth();setAuthMode('login');$('#auth-err').textContent='انتهت محاولات الرمز. سجّل الدخول بكلمة المرور.';}else{sessionStorage.setItem(tokenKey,JSON.stringify(v));err.textContent='الرمز غير صحيح. المحاولات المتبقية: '+(5-v.tries);}return;}await sealSession();}
+  else {const v=readVault();if(!v)throw Object.assign(Error('no vault'),{status:401});try{await openVault(v,pin)}catch(_){const remaining=recordPinFailure(v);if(remaining===0){showAuth();setAuthMode('login');$('#auth-err').textContent='انتهت محاولات الرمز. سجّل الدخول بكلمة المرور.';}else if(remaining===null){showPin('unlock');err.textContent='تغيرت الجلسة، أعد المحاولة.';}else err.textContent='الرمز غير صحيح. المحاولات المتبقية: '+remaining;return;}await sealSession();}
   await loadState();$('#pin-code').value='';$('#pin-confirm').value='';
- }catch(_){clearVault();showAuth();setAuthMode('login');$('#auth-err').textContent='تعذّر فتح الجلسة. سجّل الدخول مرة أخرى بكلمة المرور.';}
+ }catch(e){if(persistentVault()&&![400,401,403].includes(e?.status)){session=null;vaultKey=null;vaultSalt=null;vaultId=null;showPin('unlock');$('#pin-err').textContent='تعذّر الاتصال أو فتح البيانات. حاول مرة أخرى دون تسجيل الخروج.';}else{clearVault();showAuth();setAuthMode('login');$('#auth-err').textContent='تعذّر فتح الجلسة. سجّل الدخول مرة أخرى بكلمة المرور.';}}
  finally{pinBusy=false;buttons.forEach(b=>b.disabled=false);}
 });
 async function safeToLeave(){if(saving||refreshing)return false;if(dirty){await flush();if(dirty||saving)return false}return true}
-async function lockNow(){if(locking||!session||$('#app').hidden)return;locking=true;try{if(!await safeToLeave()){toast('لم يكتمل الحفظ. أعد المحاولة بعد حفظ البيانات.');return}if(!$('#modal').hidden){closeModal()}session=null;vaultKey=null;vaultSalt=null;showPin('unlock');}finally{locking=false;}}
+async function lockNow(){if(locking||!session||$('#app').hidden)return;locking=true;try{if(!await safeToLeave()){toast('لم يكتمل الحفظ. أعد المحاولة بعد حفظ البيانات.');return}if(!$('#modal').hidden){closeModal()}session=null;vaultKey=null;vaultSalt=null;vaultId=null;showPin('unlock');}finally{locking=false;}}
 async function signOut(){if(locking||authBusy||pinBusy)return;locking=true;try{if(!$('#app').hidden&&!await safeToLeave()){toast('لم يكتمل الحفظ. صدّر نسخة قبل الخروج.');return}try{if(session)await request('/auth/v1/logout?scope=local',{method:'POST'},true)}catch(_){}clearVault();showAuth();setAuthMode('login');$('#auth-user').value='';}finally{locking=false;}}
 $('#pin-logout').addEventListener('click',signOut);
 $('#sync').addEventListener('click',()=>{if(dirty&&!blocked)flush()});
@@ -681,7 +687,8 @@ for(const event of ['pointerdown','keydown','touchstart','input'])document.addEv
 setInterval(()=>{if(!$('#app').hidden&&Date.now()-lastActivity>=300000)lockNow();else checkCalendar()},15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(!$('#app').hidden&&Date.now()-lastActivity>=300000)lockNow();else checkCalendar()}});
 window.addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue=''}});
-(()=>{showAuth();try{sessionStorage.removeItem(legacyTokenKey);if(readVault())showPin('unlock')}catch(_){clearVault()}})();
+window.addEventListener('storage',e=>{if(e.key!==tokenKey&&e.key!==null)return;const old=parseVault(e.oldValue),next=persistentVault();if(old?.id&&old.id===next?.id)return;if(authBusy||pinBusy)return;const unsaved=dirty||saving;session=null;vaultKey=null;vaultSalt=null;vaultId=null;forgetLegacy();if(next)showPin('unlock');else{showAuth();setAuthMode('login');}if(unsaved)(next?$('#pin-err'):$('#auth-err')).textContent='تغيرت الجلسة من تبويب آخر. قد توجد تغييرات لم تُحفظ.';});
+(()=>{showAuth();setAuthMode('login');try{sessionStorage.removeItem(legacyTokenKey);if(readVault())showPin('unlock')}catch(_){clearVault()}})();
 
 })();
 </script>
