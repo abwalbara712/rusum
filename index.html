@@ -35,7 +35,7 @@ h1,h2,h3,p{margin:0}
 .brand{display:flex;flex-direction:column;min-width:0;flex:1 1 220px}
 .brand h1{font-family:var(--f-display);font-weight:700;font-size:44px;line-height:1.1;color:var(--accent);letter-spacing:.01em}
 .brand p{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
-.top .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.top .primary-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;flex-basis:100%}.top .primary-actions .btn{width:100%;min-width:0;justify-content:center;text-align:center;white-space:normal;line-height:1.35;padding:10px 4px;min-height:44px}.top .sync{margin-inline-start:auto}.allocation-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.allocation-totals>div{border:1px solid var(--line);border-radius:10px;padding:10px 6px;display:grid;gap:5px;text-align:center;min-width:0}.allocation-totals b{font-size:clamp(16px,4vw,23px);overflow-wrap:anywhere}.allocation-totals small{font-size:12px}.allocation-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0}.allocation-table th,.allocation-table td{padding:9px 4px;text-align:start;border-bottom:1px solid var(--line);overflow-wrap:anywhere;font-size:13px}.allocation-table th:first-child{width:28%}.allocation-table .allocation-delete{min-width:0;padding:5px 6px;font-size:12px;min-height:34px;justify-content:center;width:100%}.allocation-row-actions{display:grid;gap:4px;max-width:90px;margin:auto}.allocation-table td:not(:first-child),.allocation-table th:not(:first-child){text-align:center}.allocation-table .negative{color:#a12727;font-weight:700}.allocation-inputs{display:grid;gap:8px}.allocation-inputs .field{margin:0}.allocation-inputs input{width:100%;min-width:0}.allocation-inputs label{overflow-wrap:anywhere}.allocation-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.allocation-actions .btn{justify-content:center}
+.top .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.top .primary-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;flex-basis:100%}.top .primary-actions .btn{width:100%;min-width:0;justify-content:center;text-align:center;white-space:normal;line-height:1.35;padding:10px 4px;min-height:44px}.top .sync{margin-inline-start:auto}.allocation-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.allocation-totals>div{border:1px solid var(--line);border-radius:10px;padding:10px 6px;display:grid;gap:5px;text-align:center;min-width:0}.allocation-totals b{font-size:clamp(16px,4vw,23px);overflow-wrap:anywhere}.allocation-totals small{font-size:12px}.allocation-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0}.allocation-table th,.allocation-table td{padding:9px 4px;text-align:start;border-bottom:1px solid var(--line);overflow-wrap:anywhere;font-size:13px}.allocation-table th:first-child{width:28%}.allocation-table .allocation-delete{min-width:0;padding:5px 6px;font-size:12px;min-height:34px;justify-content:center;width:100%}.allocation-row-actions{display:grid;gap:4px;max-width:90px;margin:auto}.allocation-table td:not(:first-child),.allocation-table th:not(:first-child){text-align:center}.allocation-table .negative{color:#a12727;font-weight:700}.allocation-inputs{display:grid;gap:8px}.allocation-inputs .field{margin:0}.allocation-inputs input{width:100%;min-width:0}.allocation-inputs label{overflow-wrap:anywhere}.allocation-editor-row{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px}.allocation-editor-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.allocation-editor-heading .btn{min-height:44px;margin-bottom:0}.allocation-editor-row label{display:grid;gap:4px}.allocation-editor-row input{min-height:44px}.allocation-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.allocation-actions .btn{justify-content:center}
 .sync{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface)}
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .sync.warn i{background:var(--gold)} .sync.err i{background:var(--bad)}
@@ -198,7 +198,7 @@ const hij=iso=>iso?strip(fH.format(toDate(iso)))+' هـ':'';
 const gre=iso=>iso?strip(fG.format(toDate(iso)))+' م':'';
 const daysBetween=(a,b)=>Math.round((toDate(b)-toDate(a))/864e5);
 
-function defaults(){return{v:6,seq:0,sample:false,students:[],otherIncome:[],expenses:[],monthSettings:{},settings:{teacher:'',fee:150}}}
+function defaults(){return{v:7,seq:0,sample:false,students:[],otherIncome:[],expenses:[],monthSettings:{},settings:{teacher:'',fee:150}}}
 function normalize(d){
  const b=defaults();if(!d||typeof d!=='object')return b;
  const old=d.settings||{},legacyFee=Number.isFinite(+old.fee)?Math.max(0,+old.fee):150;
@@ -208,7 +208,7 @@ function normalize(d){
  const expenses=Array.isArray(d.expenses)?d.expenses.filter(p=>p&&Number.isFinite(+p.amt)&&+p.amt>0).map(p=>({id:String(p.id||uid()),title:String(p.title||''),category:String(p.category||'أخرى'),amt:+p.amt,date:String(p.date||''),month:cleanMonth(p),recipient:String(p.recipient||''),method:String(p.method||''),reference:String(p.reference||''),note:String(p.note||'')})):[];
  const raw=Array.isArray(d.students)?d.students:[];
  const months=[...new Set([isoToday().slice(0,7),...income.map(p=>p.month),...expenses.map(p=>p.month),...raw.filter(Boolean).flatMap(x=>(Array.isArray(x.payments)?x.payments:[]).filter(Boolean).map(cleanMonth))])];
- const ms={};for(const [k,v] of Object.entries(d.monthSettings||{})){if(validMonth(k)&&v&&Number.isFinite(+v.fee))ms[k]={fee:Math.max(0,+v.fee),budget:v.budget!=null&&v.budget!==''&&Number.isFinite(+v.budget)&&+v.budget>=0?+v.budget:null,allocations:normalizeAllocations(v.allocations)}}
+ const ms={};for(const [k,v] of Object.entries(d.monthSettings||{})){if(validMonth(k)&&v&&Number.isFinite(+v.fee))ms[k]={fee:Math.max(0,+v.fee),budget:v.budget!=null&&v.budget!==''&&Number.isFinite(+v.budget)&&+v.budget>=0?+v.budget:null,allocations:normalizeAllocations(v.allocations),allocationCategories:Array.isArray(v.allocationCategories)?normalizeAllocationCategories(v.allocationCategories):null}}
  const students=[];
  for(const x of raw){
   if(!x||typeof x!=='object')continue;
@@ -220,7 +220,7 @@ function normalize(d){
    students.push({id:validMonth(x.month)&&x.month===m&&/^[a-zA-Z0-9_-]+$/.test(String(x.id||''))?String(x.id):uid(),month:m,name:String(x.name||''),note:String(x.note||''),fee,exempt:!!x.exempt,payments:ps.filter(p=>p.month===m),demo:!!x.demo||!!d.sample&&/^طالب تجريبي/.test(String(x.name||''))});
   }
  }
- return{v:6,seq:+d.seq||0,sample:students.some(x=>x.demo),students,otherIncome:income,expenses,monthSettings:ms,settings:{teacher:String(old.teacher||''),fee:legacyFee}};
+ return{v:7,seq:+d.seq||0,sample:students.some(x=>x.demo),students,otherIncome:income,expenses,monthSettings:ms,settings:{teacher:String(old.teacher||''),fee:legacyFee}};
 }
 let S=defaults(), ui={q:'',f:'all',month:isoToday().slice(0,7)};
 let calendarMonth=isoToday().slice(0,7),pendingMonth=null;
@@ -289,6 +289,9 @@ function calc(s,m=ui.month){
 const EXP_CATEGORIES=['أنشطة ورحلات','جوائز وتحفيز','ضيافة وإعاشة','مستلزمات تعليمية','نقل ومواصلات','صيانة وتجهيزات','أخرى'];
 const EXP_METHODS=['نقدًا','تحويل بنكي','بطاقة','أخرى'];
 const money=v=>Math.round((v+Math.sign(v)*Number.EPSILON)*100)/100;
+function normalizeAllocationCategories(items){return [...new Set((Array.isArray(items)?items:[]).filter(k=>typeof k==='string').map(k=>k.trim().slice(0,80)).filter(Boolean))]}
+function monthAllocationCategories(m=ui.month){const settings=S.monthSettings[m],plan=normalizeAllocations(settings?.allocations);const base=Array.isArray(settings?.allocationCategories)?settings.allocationCategories:EXP_CATEGORIES;return normalizeAllocationCategories([...base,...plan.map(p=>p.category)])}
+function saveAllocationRows(m,rows){if(!validMonth(m)||!Array.isArray(rows))return false;const keys=[],entries=[];for(const row of rows){const category=String(row.category??'').trim();if(!category||category.length>80||keys.includes(category))return false;keys.push(category);if(row.amt!==null){if(!Number.isFinite(row.amt)||row.amt<0||row.amt>1e12)return false;entries.push({category,amt:money(row.amt)})}}ensureMonth(m);S.monthSettings[m].allocationCategories=keys;S.monthSettings[m].allocations=normalizeAllocations(entries);return true;}
 function normalizeAllocations(items){const map=new Map();if(Array.isArray(items))for(const p of items){if(!p||typeof p.category!=='string')continue;const category=p.category.trim().slice(0,80),amt=Number(p.amt);if(category&&p.amt!==''&&p.amt!=null&&Number.isFinite(amt)&&amt>=0&&amt<=1e12)map.set(category,money(amt))}return [...map].map(([category,amt])=>({category,amt}));}
 function allocationStats(m,categories){const plan=normalizeAllocations(S.monthSettings[m]?.allocations),byCategory=new Map(categories),keys=plan.map(p=>p.category),amounts=new Map(plan.map(p=>[p.category,p.amt]));const rows=keys.map(category=>{const assigned=amounts.has(category)?amounts.get(category):null,used=byCategory.get(category)||0;return{category,assigned,used,left:assigned===null?null:money(assigned-used)}});const allocated=money(plan.reduce((a,p)=>a+p.amt,0)),used=money(rows.reduce((a,p)=>a+(p.assigned===null?0:p.used),0));return{rows,allocated,used,remaining:money(allocated-used)};}
 function monthTotals(m){
@@ -337,7 +340,7 @@ function removeAllocation(m,category){
  const settings=S.monthSettings[m];if(!settings)return false;
  const plan=normalizeAllocations(settings.allocations),next=plan.filter(p=>p.category!==category);
  if(next.length===plan.length)return false;
- settings.allocations=next;return true;
+ settings.allocationCategories=monthAllocationCategories(m).filter(k=>k!==category);settings.allocations=next;return true;
 }
 function updateAllocation(m,category,amt){
  const settings=S.monthSettings[m];if(!settings||!Number.isFinite(amt)||amt<0||amt>1e12)return false;
@@ -435,7 +438,7 @@ function otherForm(p){
  <p id="o-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ الإيراد</button></div></form>`);
 }
 function expenseForm(p){
- const m=ui.month,categories=[...new Set([...EXP_CATEGORIES,...normalizeAllocations(S.monthSettings[m]?.allocations).map(x=>x.category),...monthTotals(m).categories.map(x=>x[0]),...(p?.category?[p.category]:[])])],methods=[...new Set([...EXP_METHODS,...(p?.method?[p.method]:[])])];
+ const m=ui.month,categories=[...new Set([...EXP_CATEGORIES,...monthAllocationCategories(m),...normalizeAllocations(S.monthSettings[m]?.allocations).map(x=>x.category),...monthTotals(m).categories.map(x=>x[0]),...(p?.category?[p.category]:[])])],methods=[...new Set([...EXP_METHODS,...(p?.method?[p.method]:[])])];
  openModal(p?'تعديل مصروف':'تسجيل مصروف',`<form id="f-expense" data-pid="${esc(p?.id||'')}" data-month="${esc(m)}" style="display:contents">
  <p class="note">الشهر: ${esc(monthLabel(m))} · الرصيد الحالي: ${n(monthTotals(m).balance)}</p>
  ${fld('e-title','بند الصرف / في ماذا صرف المبلغ؟',p?.title||'',{req:1,ph:'مثال: شراء جوائز للطلاب'})}
@@ -448,11 +451,11 @@ function expenseForm(p){
  <p id="e-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ المصروف</button></div></form>`);
 }
 function allocationForm(){
- const m=ui.month,T=monthTotals(m),plan=new Map(normalizeAllocations(S.monthSettings[m]?.allocations).map(p=>[p.category,p.amt])),keys=[...new Set([...EXP_CATEGORIES,...plan.keys(),...T.categories.map(x=>x[0])])];
- openModal('تقسيم مبالغ '+monthLabel(m),`<form id="f-allocations" data-month="${esc(m)}" style="display:contents"><p class="note">حدد مخصص كل بند مستقلًا عن الدخل والرصيد الإجمالي. اترك أي بند فارغًا لإلغاء تخصيصه.</p><div class="allocation-inputs" id="allocation-inputs">${keys.map(k=>allocationInput(k,plan.get(k))).join('')}</div>
+ const m=ui.month,plan=new Map(normalizeAllocations(S.monthSettings[m]?.allocations).map(p=>[p.category,p.amt])),keys=monthAllocationCategories(m);
+ openModal('تقسيم مبالغ '+monthLabel(m),`<form id="f-allocations" data-month="${esc(m)}" style="display:contents"><p class="note">عدّل اسم أي بند أو مبلغه، أو احذف البند من القائمة، ثم اضغط حفظ التقسيم. التغييرات خاصة بهذا الشهر ولا تمس المصروفات أو الرصيد الإجمالي. عند تغيير اسم بند، تبقى المصروفات السابقة باسم تصنيفها الأصلي.</p><div class="allocation-inputs" id="allocation-inputs">${keys.map(k=>allocationInput(k,plan.get(k))).join('')}</div>
  <div class="two">${fld('new-allocation','اسم بند جديد','',{ph:'مثال: هدايا'})}<div class="field"><label>&nbsp;</label><button class="btn" type="button" data-act="allocation-new">إضافة بند</button></div></div><p id="allocation-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ التقسيم</button></div></form>`,true);
 }
-function allocationInput(k,value){return `<div class="field"><label>${esc(k)}<input data-allocation="${esc(k)}" inputmode="decimal" type="text" autocomplete="off" placeholder="غير مخصص" value="${value==null?'':esc(value)}"></label></div>`}
+function allocationInput(k,value){return `<div class="allocation-editor-row" data-allocation-row><div class="allocation-editor-heading"><div class="field"><label>اسم البند<input data-allocation-name type="text" maxlength="80" autocomplete="off" value="${esc(k)}" required></label></div><button class="btn sm danger" type="button" data-act="allocation-row-delete" aria-label="حذف البند ${esc(k)}">حذف</button></div><div class="field"><label>المبلغ المخصص<input data-allocation-amount inputmode="decimal" type="text" autocomplete="off" placeholder="غير مخصص" value="${value==null?'':esc(value)}"></label></div></div>`}
 function budgetForm(){openModal('ميزانية '+monthLabel(ui.month),`<form id="f-budget" data-month="${esc(ui.month)}" style="display:contents">${fld('budget-amt','الحد المخطط للصرف',monthTotals(ui.month).budget??'',{inputmode:'decimal',hint:'اتركه فارغًا لإلغاء الميزانية. لا يمنعك التنبيه من تسجيل الصرف الفعلي.'})}<p id="budget-err" role="alert" style="color:var(--bad)"></p><button class="btn pri" type="submit">حفظ الميزانية</button></form>`)}
 function updDates(inp,out){const v=$('#'+inp)&&$('#'+inp).value,o=$('#'+out);if(o)o.innerHTML=v?'<span><b>هـ</b> '+esc(hij(v))+'</span><span><b>م</b> '+esc(gre(v))+'</span>':''}
 
@@ -576,7 +579,8 @@ document.addEventListener('click',async e=>{
     case 'allocations':allocationForm();break;
     case 'allocation-edit':editAllocationForm(el.dataset.category);break;
     case 'allocation-delete':{const category=el.dataset.category,m=ui.month;if(confirm('هل تريد حذف تخصيص «'+category+'»؟ ستبقى المصروفات المسجلة والرصيد الإجمالي دون تغيير.')){if(removeAllocation(m,category)){persist();render();toast('تم حذف التخصيص')}}}break;
-    case 'allocation-new':{const k=$('#new-allocation').value.trim().slice(0,80),root=$('#allocation-inputs');if(!k){$('#allocation-err').textContent='أدخل اسم البند';break}if([...root.querySelectorAll('[data-allocation]')].some(x=>x.dataset.allocation===k)){$('#allocation-err').textContent='البند موجود بالفعل';break}root.insertAdjacentHTML('beforeend',allocationInput(k,null));$('#new-allocation').value='';$('#allocation-err').textContent='';root.lastElementChild.querySelector('input').focus();}break;
+    case 'allocation-row-delete':{const row=el.closest('[data-allocation-row]');if(!row)break;const name=row.querySelector('[data-allocation-name]').value.trim();if(confirm('حذف البند «'+name+'» من قائمة هذا الشهر؟ يُعتمد الحذف عند حفظ التقسيم.')){row.remove();$('#allocation-err').textContent='';}}break;
+    case 'allocation-new':{const k=$('#new-allocation').value.trim().slice(0,80),root=$('#allocation-inputs');if(!k){$('#allocation-err').textContent='أدخل اسم البند';break}if([...root.querySelectorAll('[data-allocation-name]')].some(x=>x.value.trim()===k)){$('#allocation-err').textContent='البند موجود بالفعل';break}root.insertAdjacentHTML('beforeend',allocationInput(k,null));$('#new-allocation').value='';$('#allocation-err').textContent='';root.lastElementChild.querySelector('[data-allocation-amount]').focus();}break;
     case 'export-finance':saveFile('التقرير-المالي-'+ui.month+'.csv',financeCsv());break;
     case 'other-edit':{const p=S.otherIncome.find(x=>x.id===el.dataset.pid);if(p)otherForm(p)}break;
     case 'other-delete':if(confirm('هل تريد حذف هذا الإيراد؟')){S.otherIncome=S.otherIncome.filter(x=>x.id!==el.dataset.pid);persist();render()}break;
@@ -655,8 +659,8 @@ document.addEventListener('submit',async e=>{
     persist();closeModal();render();toast('تم تعديل المخصص');
   }else if(f.id==='f-allocations'){
     if(f.dataset.month!==ui.month)return;
-    const entries=[];for(const el of f.querySelectorAll('[data-allocation]')){const raw=toLat(el.value).replace(/[٫,]/g,'.').trim();if(!raw)continue;const amt=money(+raw);if(!Number.isFinite(amt)||amt<0||amt>1e12){$('#allocation-err').textContent='أدخل مبلغًا صحيحًا غير سالب للبند: '+el.dataset.allocation;return}entries.push({category:el.dataset.allocation,amt});}
-    ensureMonth();S.monthSettings[ui.month].allocations=normalizeAllocations(entries);persist();closeModal();render();toast('تم حفظ تقسيم المبالغ');
+    const entries=[];for(const row of f.querySelectorAll('[data-allocation-row]')){const category=row.querySelector('[data-allocation-name]').value.trim(),raw=toLat(row.querySelector('[data-allocation-amount]').value).replace(/[٫,]/g,'.').trim(),amt=raw===''?null:money(+raw);if(!category||category.length>80||entries.some(p=>p.category===category)){ $('#allocation-err').textContent='أدخل اسمًا مختلفًا لكل بند';return}if(amt!==null&&(!Number.isFinite(amt)||amt<0||amt>1e12)){$('#allocation-err').textContent='أدخل مبلغًا صحيحًا غير سالب للبند: '+category;return}entries.push({category,amt});}
+    if(!saveAllocationRows(ui.month,entries)){$('#allocation-err').textContent='تعذر حفظ التقسيم، تحقق من البنود والمبالغ';return}persist();closeModal();render();toast('تم حفظ تقسيم المبالغ');
   }else if(f.id==='f-budget'){
     const raw=toLat($('#budget-amt').value).replace(/[٫,]/g,'.').trim(),amt=raw===''?null:money(+raw);
     if(f.dataset.month!==ui.month||amt!==null&&(!Number.isFinite(amt)||amt<0)){$('#budget-err').textContent='أدخل مبلغًا صحيحًا أو اتركه فارغًا';return}
