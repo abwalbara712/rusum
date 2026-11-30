@@ -35,7 +35,7 @@ h1,h2,h3,p{margin:0}
 .brand{display:flex;flex-direction:column;min-width:0;flex:1 1 220px}
 .brand h1{font-family:var(--f-display);font-weight:700;font-size:44px;line-height:1.1;color:var(--accent);letter-spacing:.01em}
 .brand p{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
-.top .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.top .primary-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;flex-basis:100%}.top .primary-actions .btn{width:100%;min-width:0;justify-content:center;text-align:center;white-space:normal;line-height:1.35;padding:10px 4px;min-height:44px}.top .sync{margin-inline-start:auto}.allocation-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.allocation-totals>div{border:1px solid var(--line);border-radius:10px;padding:10px 6px;display:grid;gap:5px;text-align:center;min-width:0}.allocation-totals b{font-size:clamp(16px,4vw,23px);overflow-wrap:anywhere}.allocation-totals small{font-size:12px}.allocation-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0}.allocation-table th,.allocation-table td{padding:9px 4px;text-align:start;border-bottom:1px solid var(--line);overflow-wrap:anywhere;font-size:13px}.allocation-table th:first-child{width:28%}.allocation-table .allocation-delete{min-width:0;padding:5px 6px;font-size:12px;min-height:34px;justify-content:center;width:100%}.allocation-row-actions{display:grid;gap:4px;max-width:90px;margin:auto}.allocation-table td:not(:first-child),.allocation-table th:not(:first-child){text-align:center}.allocation-table .negative{color:#a12727;font-weight:700}.allocation-inputs{display:grid;gap:8px}.allocation-inputs .field{margin:0}.allocation-inputs input{width:100%;min-width:0}.allocation-inputs label{overflow-wrap:anywhere}.allocation-editor-row{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px}.allocation-editor-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.allocation-editor-heading .btn{min-height:44px;margin-bottom:0}.allocation-editor-row label{display:grid;gap:4px}.allocation-editor-row input{min-height:44px}.allocation-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.allocation-actions .btn{justify-content:center}
+.top .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.top .primary-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;flex-basis:100%}.top .primary-actions .btn{width:100%;min-width:0;justify-content:center;text-align:center;white-space:normal;line-height:1.35;padding:10px 4px;min-height:44px}.top .sync{margin-inline-start:auto}.month-selector{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:12px 0}.month-selector .field{margin:0}.month-selector .btn{min-height:44px}.report-summary .counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.report-summary .counts div{border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}.report-summary .counts b{font-size:clamp(18px,5vw,24px)}.report-summary .sum{box-shadow:none}.report-summary .dead{min-width:0}@media(max-width:420px){.top .primary-actions{gap:5px}.top .primary-actions .btn{font-size:12px;padding:8px 2px}.month-selector .btn{font-size:12px;padding-inline:8px}.report-summary .sum{padding:12px}}.allocation-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.allocation-totals>div{border:1px solid var(--line);border-radius:10px;padding:10px 6px;display:grid;gap:5px;text-align:center;min-width:0}.allocation-totals b{font-size:clamp(16px,4vw,23px);overflow-wrap:anywhere}.allocation-totals small{font-size:12px}.allocation-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0}.allocation-table th,.allocation-table td{padding:9px 4px;text-align:start;border-bottom:1px solid var(--line);overflow-wrap:anywhere;font-size:13px}.allocation-table th:first-child{width:28%}.allocation-table .allocation-delete{min-width:0;padding:5px 6px;font-size:12px;min-height:34px;justify-content:center;width:100%}.allocation-row-actions{display:grid;gap:4px;max-width:90px;margin:auto}.allocation-table td:not(:first-child),.allocation-table th:not(:first-child){text-align:center}.allocation-table .negative{color:#a12727;font-weight:700}.allocation-inputs{display:grid;gap:8px}.allocation-inputs .field{margin:0}.allocation-inputs input{width:100%;min-width:0}.allocation-inputs label{overflow-wrap:anywhere}.allocation-editor-row{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px}.allocation-editor-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.allocation-editor-heading .btn{min-height:44px;margin-bottom:0}.allocation-editor-row label{display:grid;gap:4px}.allocation-editor-row input{min-height:44px}.allocation-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.allocation-actions .btn{justify-content:center}
 .sync{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface)}
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .sync.warn i{background:var(--gold)} .sync.err i{background:var(--bad)}
@@ -168,7 +168,7 @@ h1,h2,h3,p{margin:0}
 <div id="app" class="wrap" hidden>
   <header class="top">
     <div class="brand"><h1>رسوم</h1><p id="sub"></p></div>
-    <span class="sync" id="sync"><i></i><span>جارٍ التحميل</span></span><div class="tools primary-actions" aria-label="الإجراءات الرئيسية"><button class="btn pri" data-act="add">إضافة طالب</button><button class="btn danger" data-act="expense-add">تسجيل مصروف</button><button class="btn" data-act="settings">الإعدادات</button></div>
+    <span class="sync" id="sync"><i></i><span>جارٍ التحميل</span></span><div class="tools primary-actions" aria-label="الإجراءات الرئيسية"><button class="btn pri" data-act="add">إضافة طالب</button><button class="btn danger" data-act="expense-add">تسجيل مصروف</button><button class="btn" data-act="report">التقرير</button><button class="btn" data-act="settings">الإعدادات</button></div>
   </header>
   <section id="summary" aria-label="ملخص الرسوم"></section>
   <div id="banner"></div>
@@ -223,7 +223,10 @@ function normalize(d){
  return{v:7,seq:+d.seq||0,sample:students.some(x=>x.demo),students,otherIncome:income,expenses,monthSettings:ms,settings:{teacher:String(old.teacher||''),fee:legacyFee}};
 }
 let S=defaults(), ui={q:'',f:'all',month:isoToday().slice(0,7)};
-let calendarMonth=isoToday().slice(0,7),pendingMonth=null;
+let calendarMonth=isoToday().slice(0,7),pendingMonth=null,returnToReport=false;
+const monthPreferenceKey=id=>'rusum:selected-month:v1:'+id;
+function restoreSelectedMonth(id){try{const m=localStorage.getItem(monthPreferenceKey(id));if(validMonth(m))return m}catch(_){}return isoToday().slice(0,7)}
+function rememberSelectedMonth(id,m){if(!id||!validMonth(m))return false;try{localStorage.setItem(monthPreferenceKey(id),m);return true}catch(_){return false}}
 
 /* ---------- storage ---------- */
 const BASE='https://amgiblnhemvhgivldvpc.supabase.co', KEY='sb_publishable_i6YTmwgbbWQw-szGQV4GGQ_A5SCtG77';
@@ -268,7 +271,7 @@ async function flush(){
  }catch(e){dirty=true;setSync(blocked?'conflict':'error');saving=false;return}
  saving=false;if(dirty)flush();
 }
-async function loadState(){setSync('load');const rows=await request('/rest/v1/rusum_state?user_id=eq.'+encodeURIComponent(session.user.id)+'&select=state,revision',{},true);assertVault();S=rows?.length?normalize(rows[0].state):defaults();revision=rows?.[0]?.revision||0;dirty=false;blocked=false;render();setSync('saved');$('#auth-screen').hidden=true;$('#pin-screen').hidden=true;$('#app').hidden=false;lastActivity=Date.now();}
+async function loadState(){setSync('load');const rows=await request('/rest/v1/rusum_state?user_id=eq.'+encodeURIComponent(session.user.id)+'&select=state,revision',{},true);assertVault();S=rows?.length?normalize(rows[0].state):defaults();ui.month=restoreSelectedMonth(session.user.id);calendarMonth=isoToday().slice(0,7);revision=rows?.[0]?.revision||0;dirty=false;blocked=false;render();setSync('saved');$('#auth-screen').hidden=true;$('#pin-screen').hidden=true;$('#app').hidden=false;lastActivity=Date.now();}
 
 /* ---------- calculations ---------- */
 const monthName=new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{month:'long',year:'numeric'});
@@ -311,24 +314,25 @@ async function saveFile(filename,data){try{const blob=data instanceof Blob?data:
 const dateBlock=iso=>'<span><span class="k">هـ</span> '+esc(hij(iso))+'</span><br><span><span class="k">م</span> '+esc(gre(iso))+'</span>';
 
 /* ---------- render ---------- */
-function requestMonth(m){
- if(!validMonth(m)||m===ui.month){const input=$('#active-month');if(input)input.value=ui.month;return}
+function requestMonth(m,fromReport=false){
  const input=$('#active-month');if(input)input.value=ui.month;
- pendingMonth=m;
- openModal('تأكيد تغيير الشهر',`<p>أنت الآن في <b>${esc(monthLabel(ui.month))}</b>. هل تريد الانتقال إلى <b>${esc(monthLabel(m))}</b>؟</p><p class="note">ستبقى جميع البيانات في شهرها الحالي دون نقل أو تعديل.</p><div class="btns"><button class="btn pri" data-act="month-confirm">موافقة</button><button class="btn" data-act="close">إلغاء</button></div>`);
+ if(!validMonth(m)||m===ui.month)return;
+ pendingMonth=m;returnToReport=fromReport;
+ openModal('تأكيد تغيير الشهر',`<p>أنت الآن في <b>${esc(monthLabel(ui.month))}</b>. هل تريد الانتقال إلى <b>${esc(monthLabel(m))}</b>؟</p><p class="note">ستبقى جميع البيانات في شهرها الحالي دون نقل أو تعديل. سيُحفظ اختيارك لهذا الحساب على هذا المتصفح.</p><div class="btns"><button class="btn pri" data-act="month-confirm">موافقة</button><button class="btn" data-act="close">إلغاء</button></div>`);
 }
-function checkCalendar(){const now=isoToday().slice(0,7);if(now===calendarMonth)return;if($('#app').hidden){calendarMonth=now;return}if(ui.month===calendarMonth){if(!$('#modal').hidden||dirty||saving||locking)return;ui.month=now;ui.f='all';ui.q='';calendarMonth=now;render();toast('تم الانتقال تلقائيًا إلى الشهر الحالي')}else calendarMonth=now;}
+function cancelOrClose(){const report=!!pendingMonth&&returnToReport;closeModal();if(report)reportModal();}
+function confirmMonth(){if(!validMonth(pendingMonth)||!session?.user?.id)return false;const target=pendingMonth,report=returnToReport;if(!rememberSelectedMonth(session.user.id,target)){toast('تعذّر حفظ اختيار الشهر في المتصفح. لم يتم تغيير الشهر.');return false}closeModal();ui.month=target;ui.f='all';ui.q='';render();if(report)reportModal();return true;}
+function checkCalendar(){const now=isoToday().slice(0,7);if(now===calendarMonth)return;calendarMonth=now;const hint=$('#calendar-label'),back=$('#current-month-button');if(hint)hint.textContent='الشهر الميلادي الحالي: '+monthLabel(now)+' · لا يتغير الشهر المختار إلا بموافقتك.';if(back){back.dataset.month=now;back.hidden=ui.month===now}}
+function reportContent(m){const T=monthTotals(m),months=monthsList(),pct=T.expected?Math.min(100,Math.round((T.expected-T.remaining)/T.expected*100)):0;return `<div class="report-summary"><div class="sum"><div class="big"><span class="lab">إجمالي دخل ${esc(monthLabel(m))}</span><div class="num">${n(T.income)}</div><div class="finance-kpis"><div><span>إجمالي المصروفات</span><strong>${n(T.spent)}</strong></div><div class="${T.balance<0?'deficit':''}"><span>${T.balance<0?'العجز المالي':'الرصيد المتبقي'}</span><strong>${n(Math.abs(T.balance))}</strong></div></div>${T.balance<0?'<p class="finance-warning">المصروفات تتجاوز إيرادات الشهر.</p>':''}
+ <div class="counts"><div><b>${n(T.fee)}</b><span>الرسوم المحصلة</span></div><div><b>${n(T.other)}</b><span>إيرادات أخرى</span></div><div><b>${n(T.expected)}</b><span>الرسوم المطلوبة</span></div><div><b>${n(T.remaining)}</b><span>متبقي الرسوم</span></div></div>
+ <div class="meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div></div>
+ <div class="dead"><span class="lab">الأشهر المسجلة</span>${months.map(k=>{const t=monthTotals(k);return `<button class="btn" style="width:100%;margin:3px 0;justify-content:space-between" data-act="report-month" data-month="${k}" aria-pressed="${k===m}"><span>${esc(monthLabel(k))}</span><b>الرصيد ${n(t.balance)}</b></button>`}).join('')}</div></div></div><div class="btns"><button class="btn pri" data-act="export-finance">تصدير التقرير المالي</button><button class="btn" data-act="export-income">تصدير الدخل</button></div>`;}
+function reportModal(){openModal('التقرير المالي – '+monthLabel(ui.month),reportContent(ui.month),true);}
 function render(){
  const f=S.settings,m=ui.month,T=monthTotals(m),all=T.all,cur='',cnt={done:0,part:0,none:0,exempt:0};
  $('#sub').textContent=[monthLabel(m),f.teacher].filter(Boolean).join(' · ');
  all.forEach(x=>{cnt[x.c.st]++});
- const pct=T.expected?Math.min(100,Math.round((T.expected-T.remaining)/T.expected*100)):0;
- const months=monthsList();
- $('#summary').innerHTML=`<div class="field"><label for="active-month">الشهر المحاسبي (ميلادي)</label><input id="active-month" type="month" value="${esc(m)}" required><small>الشهر الميلادي الحالي: ${esc(monthLabel(isoToday().slice(0,7)))}. تغيير الشهر يدويًا يتطلب الموافقة.</small><button class="btn sm" data-act="month" data-month="${isoToday().slice(0,7)}">العودة للشهر الحالي</button></div>
- <div class="sum"><div class="big"><span class="lab">إجمالي دخل ${esc(monthLabel(m))}</span><div class="num">${n(T.income)}</div><div class="finance-kpis"><div><span>إجمالي المصروفات</span><strong>${n(T.spent)}</strong></div><div class="${T.balance<0?'deficit':''}"><span>${T.balance<0?'العجز المالي':'الرصيد المتبقي'}</span><strong>${n(Math.abs(T.balance))}</strong></div></div>${T.balance<0?'<p class="finance-warning">المصروفات تتجاوز إيرادات الشهر.</p>':''}
- <div class="counts"><div><b>${n(T.fee)}</b><span>الرسوم المحصلة</span></div><div><b>${n(T.other)}</b><span>إيرادات أخرى</span></div><div><b>${n(T.expected)}</b><span>الرسوم المطلوبة</span></div><div><b>${n(T.remaining)}</b><span>متبقي الرسوم</span></div></div>
- <div class="meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div></div>
- <div class="dead"><span class="lab">الأشهر المسجلة</span>${months.map(k=>{const t=monthTotals(k);return `<button class="btn" style="width:100%;margin:3px 0;justify-content:space-between" data-act="month" data-month="${k}" aria-pressed="${k===m}"><span>${esc(monthLabel(k))}</span><b>الرصيد ${n(t.balance)}</b></button>`}).join('')}</div></div>
+ $('#summary').innerHTML=`<div class="month-selector"><div class="field"><label for="active-month">الشهر المحاسبي (ميلادي)</label><input id="active-month" type="month" value="${esc(m)}" required></div><button class="btn sm" id="current-month-button" data-act="month" data-month="${isoToday().slice(0,7)}" ${m===isoToday().slice(0,7)?'hidden':''}>الشهر الحالي</button></div><p class="note" id="calendar-label">الشهر الميلادي الحالي: ${esc(monthLabel(isoToday().slice(0,7)))} · لا يتغير الشهر المختار إلا بموافقتك.</p>
  <div class="dead" style="margin-top:12px"><div class="btns"><b>الإيرادات الأخرى – ${esc(monthLabel(m))}</b><button class="btn pri sm" data-act="other-add">إضافة مبلغ</button><button class="btn sm" data-act="export-income">تصدير دخل الشهر</button></div>
  ${T.extra.length?T.extra.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(p=>`<div class="mrow"><div><b>${esc(p.title||'إيراد آخر')}</b><br><small>${esc(p.date||'')}${p.note?' · '+esc(p.note):''}</small></div><span class="mc">${n(p.amt)} ${cur}</span><button class="btn sm" data-act="other-edit" data-pid="${esc(p.id)}">تعديل</button><button class="btn sm danger" data-act="other-delete" data-pid="${esc(p.id)}">حذف</button></div>`).join(''):'<p class="note">لا توجد إيرادات أخرى لهذا الشهر.</p>'}</div>${allocationSection(T,m)}${expenseSection(T,m)}`;
  $('#banner').innerHTML=monthStudents().some(x=>x.demo)?'<div class="banner"><span>هذه بيانات تجريبية.</span><button class="btn sm danger" data-act="clear-sample">حذف البيانات التجريبية</button></div>':'';
@@ -406,7 +410,7 @@ function openModal(title,body,wide){
   m.hidden=false;
   const first=m.querySelector('input:not([type=hidden]),textarea');if(first&&!wide)setTimeout(()=>{try{first.focus({preventScroll:true})}catch(e){}},30);
 }
-const closeModal=()=>{const m=$('#modal');m.hidden=true;m.innerHTML='';pendingMonth=null;};
+const closeModal=()=>{const m=$('#modal');m.hidden=true;m.innerHTML='';pendingMonth=null;returnToReport=false;};
 const byId=id=>monthStudents().find(s=>s.id===id);
 const fld=(id,label,val,opt)=>{opt=opt||{};return `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${opt.type||'text'}" value="${esc(val)}" ${opt.ph?`placeholder="${esc(opt.ph)}"`:''} ${opt.inputmode?`inputmode="${opt.inputmode}"`:''} ${opt.dir?`dir="${opt.dir}"`:''} ${opt.req?'required':''} ${opt.min!=null?`min="${opt.min}"`:''} autocomplete="off">${opt.hint?`<small>${opt.hint}</small>`:''}</div>`};
 
@@ -562,13 +566,15 @@ document.addEventListener('click',async e=>{
   const a=el.dataset.act,id=el.dataset.id,s=id?byId(id):null;
   if(el.tagName==='A')return;
   switch(a){
-    case 'close':closeModal();break;
+    case 'close':cancelOrClose();break;
+    case 'report':reportModal();break;
+    case 'report-month':requestMonth(el.dataset.month,true);break;
     case 'amt':{const i=$('#p-amt');if(i)i.value=el.dataset.v}break;
     case 'add':studentForm();break;
     case 'copy-roster':copyRosterModal();break;
     case 'copy-from':{const count=copyRoster(el.dataset.month,ui.month);if(count){persist();closeModal();render();toast('تم نسخ '+count+' طالبًا')}else toast('لا يمكن النسخ إلى شهر يحتوي طلابًا');}break;
     case 'month':requestMonth(el.dataset.month);break;
-    case 'month-confirm':if(validMonth(pendingMonth)){const target=pendingMonth;closeModal();ui.month=target;ui.f='all';ui.q='';render()}break;
+    case 'month-confirm':confirmMonth();break;
     case 'other-add':otherForm();break;
     case 'expense-add':expenseForm();break;
     case 'expense-edit':{const p=S.expenses.find(x=>x.id===el.dataset.pid&&x.month===ui.month);if(p)expenseForm(p)}break;
@@ -637,14 +643,14 @@ document.addEventListener('submit',async e=>{
     const s=byId(f.dataset.id);if(!s)return;
     const amt=+toLat($('#p-amt').value).replace(/[٫,]/g,'.').trim(),date=$('#p-date').value;if(!(amt>0)){$('#p-err').textContent='اكتب مبلغًا صحيحًا أكبر من صفر';return}if(!date){$('#p-err').textContent='اختر تاريخ التسليم';return}
     const month=$('#p-month').value;if(month!==ui.month||s.month!==month||!validMonth(month)){$('#p-err').textContent='اختر شهر الرسوم';return}if(!Number.isFinite(amt)||amt>calc(s,month).rem+1e-8){$('#p-err').textContent='المبلغ أكبر من متبقي رسوم هذا الشهر. سجّل أي مبلغ إضافي كإيراد آخر.';return}
-    ensureMonth(month);const p={id:uid(),amt,date,month,note:$('#p-note').value.trim(),no:++S.seq};ui.month=month;
+    ensureMonth(month);const p={id:uid(),amt,date,month,note:$('#p-note').value.trim(),no:++S.seq};
     s.payments.push(p);persist();render();toast('تم حفظ الدفعة');showReceipt(s,p);
   }else if(f.id==='f-other'){
     const title=$('#o-title').value.trim(),amt=+toLat($('#o-amt').value).replace(/[٫,]/g,'.').trim(),month=$('#o-month').value,date=$('#o-date').value;
     if(!title||!Number.isFinite(amt)||amt<=0||!validMonth(month)||month!==ui.month||!date){$('#o-err').textContent='أدخل المصدر والمبلغ الصحيح والشهر والتاريخ';return}
     ensureMonth(month);const data={id:f.dataset.pid||uid(),title,amt,month,date,note:$('#o-note').value.trim()};
     const i=S.otherIncome.findIndex(x=>x.id===data.id&&payMonth(x)===ui.month);if(f.dataset.pid&&i<0){$('#o-err').textContent='الإيراد غير موجود في هذا الشهر';return}if(i>=0)S.otherIncome[i]=data;else S.otherIncome.push(data);
-    ui.month=month;persist();closeModal();render();toast('تم حفظ الإيراد');
+    persist();closeModal();render();toast('تم حفظ الإيراد');
   }else if(f.id==='f-expense'){
     const month=f.dataset.month,title=$('#e-title').value.trim(),raw=toLat($('#e-amt').value).replace(/[٫,]/g,'.').trim(),amt=money(+raw),date=$('#e-date').value,category=$('#e-category').value;
     if(month!==ui.month||!validMonth(month)||!title||!raw||!Number.isFinite(amt)||amt<=0||!date||!category){$('#e-err').textContent='أدخل بند الصرف والمبلغ الموجب والتصنيف والتاريخ الصحيح';return}
@@ -677,7 +683,7 @@ document.addEventListener('submit',async e=>{
 });
 window.addEventListener('unhandledrejection',e=>toast('حدث خطأ: '+((e.reason&&e.reason.message)||e.reason)));
 window.addEventListener('error',e=>toast('حدث خطأ: '+e.message));
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden)cancelOrClose()});
 /* ---------- boot ---------- */
 function wipeView(){S=defaults();ui.month=isoToday().slice(0,7);calendarMonth=ui.month;ui.q='';ui.f='all';revision=0;dirty=false;blocked=false;clearTimeout(saveTimer);closeModal();curReceipt=null;for(const id of ['summary','list','bar','banner','sub'])$('#'+id).textContent='';$('#app').hidden=true;$('#toast').hidden=true;}
 function showAuth(){wipeView();$('#pin-screen').hidden=true;$('#auth-screen').hidden=false;$('#auth-pass').value='';}
