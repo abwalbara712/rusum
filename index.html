@@ -284,12 +284,12 @@ const EXP_CATEGORIES=['أنشطة ورحلات','جوائز وتحفيز','ضي�
 const EXP_METHODS=['نقدًا','تحويل بنكي','بطاقة','أخرى'];
 const money=v=>Math.round((v+Math.sign(v)*Number.EPSILON)*100)/100;
 function normalizeAllocations(items){const map=new Map();if(Array.isArray(items))for(const p of items){if(!p||typeof p.category!=='string')continue;const category=p.category.trim().slice(0,80),amt=Number(p.amt);if(category&&p.amt!==''&&p.amt!=null&&Number.isFinite(amt)&&amt>=0&&amt<=1e12)map.set(category,money(amt))}return [...map].map(([category,amt])=>({category,amt}));}
-function allocationStats(m,income,spent,categories){const plan=normalizeAllocations(S.monthSettings[m]?.allocations),byCategory=new Map(categories),keys=[...new Set([...plan.map(p=>p.category),...byCategory.keys()])],amounts=new Map(plan.map(p=>[p.category,p.amt]));const rows=keys.map(category=>{const assigned=amounts.has(category)?amounts.get(category):null,used=byCategory.get(category)||0;return{category,assigned,used,left:assigned===null?null:money(assigned-used)}});const allocated=money(plan.reduce((a,p)=>a+p.amt,0)),reserved=money(rows.reduce((a,p)=>a+Math.max(0,p.left??0),0));return{rows,allocated,reserved,unallocated:money(income-allocated),free:money(income-spent-reserved)};}
+function allocationStats(m,categories){const plan=normalizeAllocations(S.monthSettings[m]?.allocations),byCategory=new Map(categories),keys=[...new Set([...plan.map(p=>p.category),...byCategory.keys()])],amounts=new Map(plan.map(p=>[p.category,p.amt]));const rows=keys.map(category=>{const assigned=amounts.has(category)?amounts.get(category):null,used=byCategory.get(category)||0;return{category,assigned,used,left:assigned===null?null:money(assigned-used)}});const allocated=money(plan.reduce((a,p)=>a+p.amt,0)),used=money(rows.reduce((a,p)=>a+(p.assigned===null?0:p.used),0));return{rows,allocated,used,remaining:money(allocated-used)};}
 function monthTotals(m){
  const all=monthStudents(m).map(s=>({s,c:calc(s,m)})),extra=S.otherIncome.filter(p=>payMonth(p)===m),expenses=S.expenses.filter(p=>payMonth(p)===m);
  const fee=money(all.reduce((a,x)=>a+x.c.paid,0)),other=money(extra.reduce((a,p)=>a+(+p.amt||0),0)),spent=money(expenses.reduce((a,p)=>a+(+p.amt||0),0)),income=money(fee+other);
  const categories=new Map();expenses.forEach(p=>categories.set(p.category,money((categories.get(p.category)||0)+p.amt)));
- return{all,extra,expenses,fee,other,income,spent,balance:money(income-spent),expected:money(all.reduce((a,x)=>a+x.c.total,0)),remaining:money(all.reduce((a,x)=>a+x.c.rem,0)),categories:[...categories].sort((a,b)=>b[1]-a[1]),budget:S.monthSettings[m]?.budget??null,allocation:allocationStats(m,income,spent,categories)};
+ return{all,extra,expenses,fee,other,income,spent,balance:money(income-spent),expected:money(all.reduce((a,x)=>a+x.c.total,0)),remaining:money(all.reduce((a,x)=>a+x.c.rem,0)),categories:[...categories].sort((a,b)=>b[1]-a[1]),budget:S.monthSettings[m]?.budget??null,allocation:allocationStats(m,categories)};
 }
 function copyRoster(source,target){if(source===target||monthStudents(target).length)return 0;const rows=monthStudents(source).filter(s=>!s.demo);if(!rows.length)return 0;ensureMonth(target);S.students.push(...rows.map(s=>({id:uid(),month:target,name:s.name,note:s.note,fee:s.fee,exempt:s.exempt,payments:[],demo:false})));return rows.length;}
 
@@ -329,9 +329,9 @@ function render(){
 }
 function allocationSection(T,m){const A=T.allocation;
  return `<section class="dead" style="margin-top:12px" aria-label="تقسيم المبالغ"><div class="btns"><b>تقسيم المبالغ – ${esc(monthLabel(m))}</b><button class="btn pri sm" data-act="allocations">تحديد المخصصات</button></div>
- <p class="note">قسّم دخل الشهر إلى بنود. التخصيص حجز تخطيطي وليس مصروفًا، ولا يخصم من الرصيد الفعلي إلا عند تسجيل مصروف.</p>
- <div class="allocation-totals"><div><small>إجمالي المخصصات</small><b>${n(A.allocated)}</b></div><div><small>المتبقي المحجوز للبنود</small><b>${n(A.reserved)}</b></div><div><small>رصيد حر بعد الحجز</small><b class="${A.free<0?'expense-amount':''}">${n(A.free)}</b></div></div>
- ${A.unallocated<0?'<p class="finance-warning">المخصصات تتجاوز الدخل المحصل بمقدار '+n(-A.unallocated)+'.</p>':''}${A.free<0?'<p class="finance-warning">الرصيد الحالي لا يكفي لتغطية جميع المبالغ المحجوزة.</p>':''}${T.budget!==null&&A.allocated>T.budget?'<p class="finance-warning">إجمالي المخصصات يتجاوز ميزانية الصرف.</p>':''}
+ <p class="note">حدد مخصصات البنود بصورة مستقلة. لا يؤثر تقسيم المبالغ على الرصيد الإجمالي، ويُحسب متبقي كل بند من مخصصه ومصروفاته فقط.</p>
+ <div class="allocation-totals"><div><small>إجمالي المخصصات</small><b>${n(A.allocated)}</b></div><div><small>المصروف من البنود المخصصة</small><b>${n(A.used)}</b></div><div><small>متبقي المخصصات فقط</small><b class="${A.remaining<0?'expense-amount':''}">${n(A.remaining)}</b></div></div>
+ ${A.rows.some(p=>p.left!==null&&p.left<0)?'<p class="finance-warning">تجاوز الصرف المخصص في أحد البنود.</p>':''}
  ${A.rows.length?`<table class="allocation-table"><thead><tr><th>البند</th><th>المخصص</th><th>المصروف</th><th>المتبقي</th></tr></thead><tbody>${A.rows.map(p=>`<tr><td>${esc(p.category)}</td><td>${p.assigned===null?'—':n(p.assigned)}</td><td>${n(p.used)}</td><td class="${p.left!==null&&p.left<0?'negative':''}">${p.left===null?'غير مخصص':n(p.left)}</td></tr>`).join('')}</tbody></table>`: '<p class="note">لم تضف مخصصات لهذا الشهر بعد.</p>'}
  </section>`;
 }
@@ -428,7 +428,7 @@ function expenseForm(p){
 }
 function allocationForm(){
  const m=ui.month,T=monthTotals(m),plan=new Map(normalizeAllocations(S.monthSettings[m]?.allocations).map(p=>[p.category,p.amt])),keys=[...new Set([...EXP_CATEGORIES,...plan.keys(),...T.categories.map(x=>x[0])])];
- openModal('تقسيم مبالغ '+monthLabel(m),`<form id="f-allocations" data-month="${esc(m)}" style="display:contents"><p class="note">الدخل المحصل: ${n(T.income)} · الرصيد الحالي: ${n(T.balance)}. اترك أي بند فارغًا لإلغاء تخصيصه. يمكنك التخطيط قبل تحصيل كامل الدخل.</p><div class="allocation-inputs" id="allocation-inputs">${keys.map(k=>allocationInput(k,plan.get(k))).join('')}</div>
+ openModal('تقسيم مبالغ '+monthLabel(m),`<form id="f-allocations" data-month="${esc(m)}" style="display:contents"><p class="note">حدد مخصص كل بند مستقلًا عن الدخل والرصيد الإجمالي. اترك أي بند فارغًا لإلغاء تخصيصه.</p><div class="allocation-inputs" id="allocation-inputs">${keys.map(k=>allocationInput(k,plan.get(k))).join('')}</div>
  <div class="two">${fld('new-allocation','اسم بند جديد','',{ph:'مثال: هدايا'})}<div class="field"><label>&nbsp;</label><button class="btn" type="button" data-act="allocation-new">إضافة بند</button></div></div><p id="allocation-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ التقسيم</button></div></form>`,true);
 }
 function allocationInput(k,value){return `<div class="field"><label>${esc(k)}<input data-allocation="${esc(k)}" inputmode="decimal" type="text" autocomplete="off" placeholder="غير مخصص" value="${value==null?'':esc(value)}"></label></div>`}
@@ -521,7 +521,7 @@ function financeCsv(){
  T.extra.forEach(p=>rows.push([m,'إيراد آخر',p.title,'أخرى',p.amt,'',p.date,'','','',p.note]));
  T.expenses.forEach(p=>rows.push([m,'مصروف',p.title,p.category,'',p.amt,p.date,p.recipient,p.method,p.reference,p.note]));
  rows.splice(1,rows.length-1,...rows.slice(1).sort((a,b)=>String(a[6]).localeCompare(String(b[6]))));
- rows.push([],['الإجماليات','','','',T.income,T.spent],['الرصيد الصافي',T.balance],['ميزانية الصرف',T.budget??'غير محددة'],[],['تقسيم المبالغ','المخصص','المصروف','المتبقي'],...T.allocation.rows.map(p=>[p.category,p.assigned??'',p.used,p.left??'']),['إجمالي المخصصات',T.allocation.allocated],['الرصيد الحر بعد الحجز',T.allocation.free]);
+ rows.push([],['الإجماليات','','','',T.income,T.spent],['الرصيد الصافي',T.balance],['ميزانية الصرف',T.budget??'غير محددة'],[],['تقسيم المبالغ','المخصص','المصروف','المتبقي'],...T.allocation.rows.map(p=>[p.category,p.assigned??'',p.used,p.left??'']),['إجمالي المخصصات',T.allocation.allocated],['المصروف من البنود المخصصة',T.allocation.used],['متبقي المخصصات فقط',T.allocation.remaining]);
  return '\uFEFF'+rows.map(r=>r.map(csvSafe).join(',')).join('\r\n');
 }
 function incomeCsv(){
