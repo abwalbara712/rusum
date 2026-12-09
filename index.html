@@ -306,7 +306,35 @@ const EXP_METHODS=['نقدًا','تحويل بنكي','بطاقة','أخرى'];
 const money=v=>Math.round((v+Math.sign(v)*Number.EPSILON)*100)/100;
 function normalizeAllocationCategories(items){return [...new Set((Array.isArray(items)?items:[]).filter(k=>typeof k==='string').map(k=>k.trim().slice(0,80)).filter(Boolean))]}
 function monthAllocationCategories(m=ui.month){const settings=S.monthSettings[m],plan=normalizeAllocations(settings?.allocations);const base=Array.isArray(settings?.allocationCategories)?settings.allocationCategories:EXP_CATEGORIES;return normalizeAllocationCategories([...base,...plan.map(p=>p.category)])}
-function saveAllocationRows(m,rows){if(!validMonth(m)||!Array.isArray(rows))return false;const keys=[],entries=[];for(const row of rows){const category=String(row.category??'').trim();if(!category||category.length>80||keys.includes(category))return false;keys.push(category);if(row.amt!==null){if(!Number.isFinite(row.amt)||row.amt<0||row.amt>1e12)return false;entries.push({category,amt:money(row.amt),deduct:row.deduct===true})}}ensureMonth(m);S.monthSettings[m].allocationCategories=keys;S.monthSettings[m].allocations=normalizeAllocations(entries);return true;}
+function planAllocationBalances(m,rows){
+ if(!validMonth(m)||!Array.isArray(rows))return null;
+ const T=monthTotals(m),old=new Map(T.allocation.rows.map(p=>[p.category,p])),usedBy=new Map(T.categories),keys=[],entries=[],spends=[],seenOriginal=new Set();
+ for(const row of rows){
+  const category=String(row.category??'').trim(),original=String(row.original??category).trim();
+  if(!category||category.length>80||keys.includes(category)||seenOriginal.has(original))return null;
+  keys.push(category);seenOriginal.add(original);
+  if(row.amt===null)continue;
+  const prev=old.get(original),target=money(row.amt),used=usedBy.get(category)||0;
+  if(!Number.isFinite(target)||target>1e12||target<0&&(!prev||target<prev.left))return null;
+  if(original!==category&&old.has(category))return null;
+  const delta=prev?money(Math.max(0,prev.left-target)):0;
+  const assigned=money(target+used+delta);
+  if(!Number.isFinite(assigned)||assigned<0||assigned>1e12)return null;
+  entries.push({category,amt:assigned,deduct:row.deduct===true});
+  if(delta>0)spends.push({id:uid(),month:m,title:'صرف من مخصص '+category,category,amt:delta,date:isoToday(),deduct:row.deduct===true,recipient:'',method:'',reference:'',note:'سُجّل تلقائيًا عند تعديل متبقي المخصص من '+n(prev.left)+' إلى '+n(target)});
+ }
+ return{keys,entries,spends};
+}
+function confirmAllocationSpends(spends){
+ if(!spends.length)return true;
+ const total=money(spends.reduce((a,p)=>a+p.amt,0)),cash=money(spends.filter(p=>p.deduct).reduce((a,p)=>a+p.amt,0));
+ return confirm('سيُسجل انخفاض المخصصات كمصروف فعلي قدره '+n(total)+'، ويُخصم '+n(cash)+' من الرصيد الإجمالي. هل توافق؟');
+}
+function saveAllocationRows(m,rows,ask=confirmAllocationSpends){
+ const plan=planAllocationBalances(m,rows);if(!plan)return 'invalid';
+ if(!ask(plan.spends))return 'cancelled';
+ ensureMonth(m);S.monthSettings[m].allocationCategories=plan.keys;S.monthSettings[m].allocations=normalizeAllocations(plan.entries);S.expenses.push(...plan.spends);return 'saved';
+}
 function normalizeAllocations(items){const map=new Map();if(Array.isArray(items))for(const p of items){if(!p||typeof p.category!=='string')continue;const category=p.category.trim().slice(0,80),amt=Number(p.amt);if(category&&p.amt!==''&&p.amt!=null&&Number.isFinite(amt)&&amt>=0&&amt<=1e12)map.set(category,{category,amt:money(amt),deduct:p.deduct===true})}return [...map.values()];}
 function allocationStats(m,categories,cashCategories=new Map()){
  const plan=normalizeAllocations(S.monthSettings[m]?.allocations);
@@ -362,18 +390,17 @@ function removeAllocation(m,category){
  if(next.length===plan.length)return false;
  settings.allocationCategories=monthAllocationCategories(m).filter(k=>k!==category);settings.allocations=next;return true;
 }
-function updateAllocation(m,category,amt,deduct){
- const settings=S.monthSettings[m];if(!settings||!Number.isFinite(amt)||amt<0||amt>1e12)return false;
- const plan=normalizeAllocations(settings.allocations),entry=plan.find(p=>p.category===category);if(!entry)return false;
- entry.amt=money(amt);if(typeof deduct==='boolean')entry.deduct=deduct;settings.allocations=plan;return true;
+function updateAllocation(m,category,amt,deduct,ask=confirmAllocationSpends){
+ const plan=monthTotals(m).allocation.rows,byName=new Map(plan.map(p=>[p.category,p]));if(!byName.has(category))return 'invalid';
+ return saveAllocationRows(m,monthAllocationCategories(m).map(k=>{const p=byName.get(k);return{category:k,original:k,amt:k===category?amt:p?p.left:null,deduct:k===category?deduct:p?.deduct===true}}),ask);
 }
 function editAllocationForm(category){
  const m=ui.month,T=monthTotals(m),p=T.allocation.rows.find(x=>x.category===category);if(!p)return;
- openModal('تعديل مخصص '+category,`<form id="f-allocation-edit" data-month="${esc(m)}" data-category="${esc(category)}" style="display:contents"><p class="note">الشهر: ${esc(monthLabel(m))} · المصروف السابق: ${n(p.used)}</p>${fld('allocation-edit-amt','المبلغ المخصص الجديد',p.assigned,{inputmode:'decimal',req:1})}${deductionField('allocation-edit-deduct',p.deduct,'هل تُخصم مصروفات هذا البند من الرصيد الإجمالي افتراضيًا؟')}<p class="note">تغيير المخصص لا يغيّر الرصيد. يحدد هذا الخيار الاختيار الافتراضي للمصروفات الجديدة فقط.</p><p id="allocation-edit-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ التعديل</button><button class="btn" type="button" data-act="close">إلغاء</button></div></form>`);
+ openModal('تعديل مخصص '+category,`<form id="f-allocation-edit" data-month="${esc(m)}" data-category="${esc(category)}" style="display:contents"><p class="note">الشهر: ${esc(monthLabel(m))} · المصروف السابق: ${n(p.used)}</p>${fld('allocation-edit-amt','المبلغ المتبقي الجديد',p.left,{inputmode:'decimal',req:1})}${deductionField('allocation-edit-deduct',p.deduct,'هل يخصم فرق الصرف من الرصيد الإجمالي؟')}<p class="note">اكتب المتبقي بعد الصرف. مثال: من 50 إلى 10 يسجل صرف 40 تلقائيًا. إذا اخترت نعم، يخصم الفرق من الإجمالي. لا تسجل الفرق مرة أخرى في الصرف.</p><p id="allocation-edit-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ التعديل</button><button class="btn" type="button" data-act="close">إلغاء</button></div></form>`);
 }
 function allocationSection(T,m){const A=T.allocation;
  return `<section class="dead" style="margin-top:12px" aria-label="تقسيم المبالغ"><div class="btns"><b>تقسيم المبالغ – ${esc(monthLabel(m))}</b><button class="btn pri sm" data-act="allocations">تحديد المخصصات</button></div>
- <p class="note">المخصص للتخطيط فقط. عند الصرف من البند ينقص المتبقي منه، ويُخصم المبلغ المصروف فعليًا من الرصيد الإجمالي إذا اخترت ذلك.</p>
+ <p class="note">لتسجيل الصرف اضغط تعديل واكتب المتبقي الجديد. انخفاض المتبقي يُسجّل مصروفًا بالفرق، ويُخصم من الإجمالي إذا اخترت نعم. ويمكنك أيضًا استخدام زر صرف بدلًا من التعديل.</p>
  <div class="allocation-totals"><div><small>إجمالي الدخل</small><b dir="ltr">${n(T.income)}</b></div><div><small>المصروفات المخصومة</small><b dir="ltr">− ${n(T.cashSpent)}</b></div><div><small>الرصيد الإجمالي المتبقي</small><b dir="ltr" class="${T.balance<0?'expense-amount':''}">${n(T.balance)}</b></div></div><p class="note">لا يُخصم المخصص عند تحديده. المخصوم من الرصيد هو المصروف الفعلي فقط، دون تكرار الخصم.</p><div class="allocation-totals"><div><small>إجمالي المخصصات</small><b>${n(A.allocated)}</b></div><div><small>المصروف من البنود المخصصة</small><b>${n(A.used)}</b></div><div><small>متبقي المخصصات فقط</small><b class="${A.remaining<0?'expense-amount':''}">${n(A.remaining)}</b></div></div>
  ${A.rows.some(p=>p.left!==null&&p.left<0)?'<p class="finance-warning">تجاوز الصرف المخصص في أحد البنود.</p>':''}
  ${A.rows.length?`<table class="allocation-table"><thead><tr><th>البند</th><th>المخصص</th><th>المصروف</th><th>المتبقي</th><th>الإجراءات</th></tr></thead><tbody>${A.rows.map(p=>`<tr><td>${esc(p.category)}<span class="allocation-mode">${p.deduct?'صرفه يخصم افتراضيًا':'صرفه مستقل افتراضيًا'}</span></td><td>${p.assigned===null?'—':n(p.assigned)}</td><td>${n(p.used)}</td><td class="${p.left!==null&&p.left<0?'negative':''}">${p.left===null?'غير مخصص':n(p.left)}</td><td><div class="allocation-row-actions"><button class="btn pri sm allocation-delete" data-act="allocation-spend" data-category="${esc(p.category)}">صرف</button><button class="btn sm allocation-delete" data-act="allocation-edit" data-category="${esc(p.category)}" aria-label="تعديل تخصيص ${esc(p.category)}">تعديل</button><button class="btn sm danger allocation-delete" data-act="allocation-delete" data-category="${esc(p.category)}" aria-label="حذف تخصيص ${esc(p.category)}">حذف</button></div></td></tr>`).join('')}</tbody></table>`: '<p class="note">لم تضف مخصصات لهذا الشهر بعد.</p>'}
@@ -477,12 +504,12 @@ function expenseForm(p,fromAllocation=''){
  <p id="e-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ المصروف</button><button class="btn" type="button" data-act="${fromAllocation?'allocation-panel':'expense-panel'}">إلغاء والعودة</button></div></form>`);
 }
 function allocationForm(){
- const m=ui.month,plan=new Map(normalizeAllocations(S.monthSettings[m]?.allocations).map(p=>[p.category,p])),keys=monthAllocationCategories(m);
- openModal('تقسيم مبالغ '+monthLabel(m),`<form id="f-allocations" data-month="${esc(m)}" style="display:contents"><p class="note">عدّل اسم أي بند أو مبلغه، أو احذف البند من القائمة، ثم اضغط حفظ التقسيم. اختر هل تُخصم المصروفات الفعلية من كل بند افتراضيًا من الرصيد الإجمالي. لا يُخصم المخصص نفسه. التغييرات خاصة بهذا الشهر. عند تغيير اسم بند، تبقى المصروفات السابقة باسم تصنيفها الأصلي.</p><div class="allocation-inputs" id="allocation-inputs">${keys.map(k=>allocationInput(k,plan.get(k)?.amt,plan.get(k)?.deduct)).join('')}</div>
+ const m=ui.month,plan=new Map(monthTotals(m).allocation.rows.map(p=>[p.category,p])),keys=monthAllocationCategories(m);
+ openModal('تقسيم مبالغ '+monthLabel(m),`<form id="f-allocations" data-month="${esc(m)}" style="display:contents"><p class="note">اكتب المبلغ المتبقي لكل بند. إذا خفضته من 50 إلى 10 يسجل النظام فرق 40 كمصروف بعد موافقتك، مع اختيار الخصم من الإجمالي. زيادة المخصص لا تسجل إيرادًا. حذف البند لا يحذف مصروفاته السابقة.</p><div class="allocation-inputs" id="allocation-inputs">${keys.map(k=>allocationInput(k,plan.get(k)?.left,plan.get(k)?.deduct,k)).join('')}</div>
  <div class="two">${fld('new-allocation','اسم بند جديد','',{ph:'مثال: هدايا'})}<div class="field"><label>&nbsp;</label><button class="btn" type="button" data-act="allocation-new">إضافة بند</button></div></div><p id="allocation-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ التقسيم</button></div></form>`,true);
 }
 function deductionField(id,value,label){return `<div class="field"><label>${esc(label)}<select ${id?'id="'+esc(id)+'"':'data-allocation-deduct'}><option value="" ${value==null?'selected':''}>اختر</option><option value="yes" ${value===true?'selected':''}>نعم، يخصم من الإجمالي</option><option value="no" ${value===false?'selected':''}>لا، مستقل عن الإجمالي</option></select></label></div>`}
-function allocationInput(k,value,deduct){return `<div class="allocation-editor-row" data-allocation-row><div class="allocation-editor-heading"><div class="field"><label>اسم البند<input data-allocation-name type="text" maxlength="80" autocomplete="off" value="${esc(k)}" required></label></div><button class="btn sm danger" type="button" data-act="allocation-row-delete" aria-label="حذف البند ${esc(k)}">حذف</button></div><div class="field"><label>المبلغ المخصص<input data-allocation-amount inputmode="decimal" type="text" autocomplete="off" placeholder="غير مخصص" value="${value==null?'':esc(value)}"></label></div>${deductionField('',deduct,'هل يُخصم الصرف الفعلي من الإجمالي؟')}</div>`}
+function allocationInput(k,value,deduct,original=k){return `<div class="allocation-editor-row" data-allocation-row data-original="${esc(original)}"><div class="allocation-editor-heading"><div class="field"><label>اسم البند<input data-allocation-name type="text" maxlength="80" autocomplete="off" value="${esc(k)}" required></label></div><button class="btn sm danger" type="button" data-act="allocation-row-delete" aria-label="حذف البند ${esc(k)}">حذف</button></div><div class="field"><label>المبلغ المتبقي<input data-allocation-amount inputmode="decimal" type="text" autocomplete="off" placeholder="غير مخصص" value="${value==null?'':esc(value)}"></label></div>${deductionField('',deduct,'هل يُخصم فرق الصرف من الإجمالي؟')}</div>`}
 function budgetForm(){openModal('ميزانية '+monthLabel(ui.month),`<form id="f-budget" data-month="${esc(ui.month)}" style="display:contents">${fld('budget-amt','الحد المخطط للصرف',monthTotals(ui.month).budget??'',{inputmode:'decimal',hint:'اتركه فارغًا لإلغاء الميزانية. لا يمنعك التنبيه من تسجيل الصرف الفعلي.'})}<p id="budget-err" role="alert" style="color:var(--bad)"></p><div class="btns"><button class="btn pri" type="submit">حفظ الميزانية</button><button class="btn" type="button" data-act="expense-panel">إلغاء</button></div></form>`)}
 function updDates(inp,out){const v=$('#'+inp)&&$('#'+inp).value,o=$('#'+out);if(o)o.innerHTML=v?'<span><b>هـ</b> '+esc(hij(v))+'</span><span><b>م</b> '+esc(gre(v))+'</span>':''}
 
@@ -708,13 +735,13 @@ document.addEventListener('submit',async e=>{
     const back=f.dataset.return;persist();closeModal();render();if(back==='allocation')allocationPanel();else expensePanel();toast('تم حفظ المصروف');
   }else if(f.id==='f-allocation-edit'){
     const raw=toLat($('#allocation-edit-amt').value).replace(/[٫,]/g,'.').trim(),amt=money(+raw);
-    if(f.dataset.month!==ui.month||!raw||!Number.isFinite(amt)||amt<0||amt>1e12){$('#allocation-edit-err').textContent='أدخل مبلغًا صحيحًا غير سالب';return}
-    const mode=$('#allocation-edit-deduct').value;if(!['yes','no'].includes(mode)){$('#allocation-edit-err').textContent='اختر هل يخصم من الإجمالي';return}if(!updateAllocation(ui.month,f.dataset.category,amt,mode==='yes')){$('#allocation-edit-err').textContent='المخصص غير موجود';return}
+    if(f.dataset.month!==ui.month||!raw||!Number.isFinite(amt)||amt>1e12){$('#allocation-edit-err').textContent='أدخل مبلغًا صحيحًا';return}
+    const mode=$('#allocation-edit-deduct').value;if(!['yes','no'].includes(mode)){$('#allocation-edit-err').textContent='اختر هل يخصم من الإجمالي';return}const result=updateAllocation(ui.month,f.dataset.category,amt,mode==='yes');if(result==='cancelled')return;if(result!=='saved'){$('#allocation-edit-err').textContent='تعذر تعديل المخصص، تحقق من المبلغ';return}
     persist();closeModal();render();allocationPanel();toast('تم تعديل المخصص');
   }else if(f.id==='f-allocations'){
     if(f.dataset.month!==ui.month)return;
-    const entries=[];for(const row of f.querySelectorAll('[data-allocation-row]')){const category=row.querySelector('[data-allocation-name]').value.trim(),raw=toLat(row.querySelector('[data-allocation-amount]').value).replace(/[٫,]/g,'.').trim(),amt=raw===''?null:money(+raw);if(!category||category.length>80||entries.some(p=>p.category===category)){ $('#allocation-err').textContent='أدخل اسمًا مختلفًا لكل بند';return}if(amt!==null&&(!Number.isFinite(amt)||amt<0||amt>1e12)){$('#allocation-err').textContent='أدخل مبلغًا صحيحًا غير سالب للبند: '+category;return}const mode=row.querySelector('[data-allocation-deduct]').value;if(amt!==null&&!['yes','no'].includes(mode)){$('#allocation-err').textContent='حدد هل يخصم الصرف الفعلي من الإجمالي: '+category;return}entries.push({category,amt,deduct:mode==='yes'});}
-    if(!saveAllocationRows(ui.month,entries)){$('#allocation-err').textContent='تعذر حفظ التقسيم، تحقق من البنود والمبالغ';return}persist();closeModal();render();allocationPanel();toast('تم حفظ تقسيم المبالغ');
+    const entries=[];for(const row of f.querySelectorAll('[data-allocation-row]')){const category=row.querySelector('[data-allocation-name]').value.trim(),raw=toLat(row.querySelector('[data-allocation-amount]').value).replace(/[٫,]/g,'.').trim(),amt=raw===''?null:money(+raw);if(!category||category.length>80||entries.some(p=>p.category===category)){ $('#allocation-err').textContent='أدخل اسمًا مختلفًا لكل بند';return}if(amt!==null&&(!Number.isFinite(amt)||amt>1e12)){$('#allocation-err').textContent='أدخل مبلغًا صحيحًا للبند: '+category;return}const mode=row.querySelector('[data-allocation-deduct]').value;if(amt!==null&&!['yes','no'].includes(mode)){$('#allocation-err').textContent='حدد هل يخصم الصرف الفعلي من الإجمالي: '+category;return}entries.push({category,original:row.dataset.original,amt,deduct:mode==='yes'});}
+    const result=saveAllocationRows(ui.month,entries);if(result==='cancelled')return;if(result!=='saved'){$('#allocation-err').textContent='تعذر حفظ التقسيم، تحقق من البنود والمبالغ';return}persist();closeModal();render();allocationPanel();toast('تم حفظ تقسيم المبالغ');
   }else if(f.id==='f-budget'){
     const raw=toLat($('#budget-amt').value).replace(/[٫,]/g,'.').trim(),amt=raw===''?null:money(+raw);
     if(f.dataset.month!==ui.month||amt!==null&&(!Number.isFinite(amt)||amt<0)){$('#budget-err').textContent='أدخل مبلغًا صحيحًا أو اتركه فارغًا';return}
