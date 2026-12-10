@@ -360,14 +360,33 @@ async function saveFile(filename,data){try{const blob=data instanceof Blob?data:
 const dateBlock=iso=>'<span><span class="k">هـ</span> '+esc(hij(iso))+'</span><br><span><span class="k">م</span> '+esc(gre(iso))+'</span>';
 
 /* ---------- render ---------- */
+function previousCalendarMonth(m){
+ if(!validMonth(m))return '';
+ const [year,month]=m.split('-').map(Number);if(month===1&&year===0)return '';
+ return String(month===1?year-1:year).padStart(4,'0')+'-'+String(month===1?12:month-1).padStart(2,'0');
+}
+function missingPreviousStudents(target){
+ const source=previousCalendarMonth(target);if(!source)return [];
+ const key=s=>String(s.name||'').normalize('NFC').trim().replace(/\s+/g,' ');
+ const counts=new Map();for(const student of monthStudents(target)){const k=key(student);counts.set(k,(counts.get(k)||0)+1)}
+ return monthStudents(source).filter(s=>!s.demo).filter(s=>{const k=key(s),count=counts.get(k)||0;if(count){counts.set(k,count-1);return false}return true});
+}
+function copyPreviousStudents(target){
+ const rows=missingPreviousStudents(target);if(!rows.length)return 0;ensureMonth(target);
+ S.students.push(...rows.map(s=>({id:uid(),month:target,name:s.name,note:s.note,fee:s.fee,exempt:s.exempt,payments:[],demo:false})));
+ return rows.length;
+}
 function requestMonth(m,fromReport=false){
  const input=$('#active-month');if(input)input.value=ui.month;
  if(!validMonth(m)||m===ui.month)return;
  pendingMonth=m;returnToReport=fromReport;
- openModal('تأكيد تغيير الشهر',`<p>أنت الآن في <b>${esc(monthLabel(ui.month))}</b>. هل تريد الانتقال إلى <b>${esc(monthLabel(m))}</b>؟</p><p class="note">ستبقى جميع البيانات في شهرها الحالي دون نقل أو تعديل. سيُحفظ اختيارك لهذا الحساب على هذا المتصفح.</p><div class="btns"><button class="btn pri" data-act="month-confirm">موافقة</button><button class="btn" data-act="close">إلغاء</button></div>`);
+ const previous=previousCalendarMonth(m),count=missingPreviousStudents(m).length,sourceCount=previous?monthStudents(previous).filter(s=>!s.demo).length:0;
+ openModal('تأكيد تغيير الشهر',`<p>أنت الآن في <b>${esc(monthLabel(ui.month))}</b>. هل تريد الانتقال إلى <b>${esc(monthLabel(m))}</b>؟</p>
+ ${count? `<div class="dead" style="padding:12px;margin:8px 0"><b>هل تريد نسخ طلاب الشهر السابق؟</b><p>من ${esc(monthLabel(previous))} إلى ${esc(monthLabel(m))}: ${n(count)} طالبًا غير موجودين في الشهر المختار.</p><p class="note">تُنقل الأسماء والرسوم الخاصة والإعفاءات والملاحظات فقط، دون أي مدفوعات أو مصروفات. تبقى بيانات الشهر السابق محفوظة.</p></div>`: `<p class="note">${sourceCount?'أسماء طلاب الشهر السابق موجودة بالفعل في الشهر المختار.':'لا توجد أسماء طلاب في الشهر السابق لنسخها.'}</p>`}
+ <div class="btns">${count?'<button class="btn pri" data-act="month-confirm" data-copy="yes">موافقة مع نسخ الطلاب</button><button class="btn" data-act="month-confirm" data-copy="no">موافقة دون نسخ</button>':'<button class="btn pri" data-act="month-confirm" data-copy="no">موافقة</button>'}<button class="btn" data-act="close">إلغاء</button></div>`);
 }
 function cancelOrClose(){const dest=pendingMonth?returnToReport:false;closeModal();if(dest==='settings')settingsModal();else if(dest)reportModal();}
-function confirmMonth(){if(!validMonth(pendingMonth)||!session?.user?.id)return false;const target=pendingMonth,report=returnToReport;if(!rememberSelectedMonth(session.user.id,target)){toast('تعذّر حفظ اختيار الشهر في المتصفح. لم يتم تغيير الشهر.');return false}closeModal();ui.month=target;ui.f='all';ui.q='';render();if(report==='settings')settingsModal();else if(report)reportModal();return true;}
+function confirmMonth(copyStudents=false){if(!validMonth(pendingMonth)||!session?.user?.id)return false;const target=pendingMonth,report=returnToReport;if(!rememberSelectedMonth(session.user.id,target)){toast('تعذّر حفظ اختيار الشهر في المتصفح. لم يتم تغيير الشهر.');return false}const count=copyStudents?copyPreviousStudents(target):0;if(count)persist();closeModal();ui.month=target;ui.f='all';ui.q='';render();if(report==='settings')settingsModal();else if(report)reportModal();if(count)toast('تم نسخ '+n(count)+' طالبًا من الشهر السابق دون مدفوعات');return true;}
 function checkCalendar(){const now=isoToday().slice(0,7);if(now===calendarMonth)return;calendarMonth=now;const hint=$('#calendar-label'),back=$('#current-month-button');if(hint)hint.textContent='الشهر الميلادي الحالي: '+monthLabel(now)+' · لا يتغير الشهر المختار إلا بموافقتك.';if(back){back.dataset.month=now;back.hidden=ui.month===now}}
 function reportContent(m){const T=monthTotals(m),months=monthsList(),pct=T.expected?Math.min(100,Math.round((T.expected-T.remaining)/T.expected*100)):0;return `<div class="report-summary"><div class="sum"><div class="big"><span class="lab">إجمالي دخل ${esc(monthLabel(m))}</span><div class="num">${n(T.income)}</div><div class="finance-kpis"><div><span>المصروفات المخصومة من الرصيد</span><strong>${n(T.cashSpent)}</strong></div><div class="${T.balance<0?'deficit':''}"><span>الرصيد المتبقي${T.balance<0?' (عجز)':''}</span><strong dir="ltr">${n(T.balance)}</strong></div></div><p class="note">إجمالي المصروفات المسجلة: ${n(T.spent)} · مصروفات خارج الرصيد: ${n(T.excludedSpent)}<br>المصروف الفعلي من المخصصات والمخصوم من الرصيد: ${n(T.allocation.cashUsed)} (ضمن المصروفات أعلاه)</p>${T.balance<0?'<p class="finance-warning">الخصومات تتجاوز إيرادات الشهر.</p>':''}
  <div class="counts"><div><b>${n(T.fee)}</b><span>الرسوم المحصلة</span></div><div><b>${n(T.other)}</b><span>إيرادات أخرى</span></div><div><b>${n(T.expected)}</b><span>الرسوم المطلوبة</span></div><div><b>${n(T.remaining)}</b><span>متبقي الرسوم</span></div></div>
@@ -644,7 +663,7 @@ document.addEventListener('click',async e=>{
     case 'copy-roster':copyRosterModal();break;
     case 'copy-from':{const count=copyRoster(el.dataset.month,ui.month);if(count){persist();closeModal();render();toast('تم نسخ '+count+' طالبًا')}else toast('لا يمكن النسخ إلى شهر يحتوي طلابًا');}break;
     case 'month':requestMonth(el.dataset.month);break;
-    case 'month-confirm':confirmMonth();break;
+    case 'month-confirm':confirmMonth(el.dataset.copy==='yes');break;
     case 'other-add':otherForm();break;
     case 'expense-panel':expensePanel();break;
     case 'expense-add':expenseForm();break;
